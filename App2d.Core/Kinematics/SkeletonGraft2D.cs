@@ -8,7 +8,8 @@ namespace App2d.Core.Kinematics;
 /// Branches are cut off either skeleton by naming the joint each starts at. The guest's root is then fixed to a joint of the
 /// host, and the guest is scaled about that root. The maps give each original joint, limb and mount its number in the new
 /// skeleton, or <c>None</c> for what was cut off, so clips and drawn pieces made for either skeleton can be renumbered for
-/// this one.
+/// this one. The host's joints, limbs and mounts come first and in their own order, so a host with nothing cut off keeps
+/// every number it had.
 /// </summary>
 public sealed class SkeletonGraft2D
 {
@@ -20,7 +21,8 @@ public sealed class SkeletonGraft2D
     /// <param name="at">Where the guest's root rests, in the axes of <paramref name="onto"/>.</param>
     /// <param name="scale">The guest's size; 1 keeps it.</param>
     /// <param name="layer">How far the guest sits in front of (negative) or behind the joint it is attached to.</param>
-    public SkeletonGraft2D(Skeleton2D host, ReadOnlySpan<JointId> hostCut, Skeleton2D guest, ReadOnlySpan<JointId> guestCut, JointId onto, RigidTransform2D at, float scale = 1, float layer = 0)
+    /// <param name="guestPrefix">Put before the names of the guest's joints and mounts, for when both skeletons use a name.</param>
+    public SkeletonGraft2D(Skeleton2D host, ReadOnlySpan<JointId> hostCut, Skeleton2D guest, ReadOnlySpan<JointId> guestCut, JointId onto, RigidTransform2D at, float scale = 1, float layer = 0, string guestPrefix = "")
     {
         var joints = new List<Joint2D>();
         var hostJoints = Keep(host, hostCut, 0);
@@ -36,7 +38,7 @@ public sealed class SkeletonGraft2D
         for (var i = 0; i < guest.Count; i++)
         {
             if (guestJoints[i] == JointId.None) continue;
-            var joint = guest.Joints[i];
+            var joint = guest.Joints[i] with { Name = guestPrefix + guest.Joints[i].Name };
             if (joint.Parent == Skeleton2D.NoParent && i != 0) throw new ArgumentException("The guest must have one root, and it must be its first joint.", nameof(guest));
             joints.Add(i == 0
                 ? joint with { Parent = root, Rest = at, MoveScale = joint.MoveScale * scale, Layer = joint.Layer + layer }
@@ -45,8 +47,8 @@ public sealed class SkeletonGraft2D
 
         var limbs = new List<Limb2D>();
         var mounts = new List<Mount2D>();
-        Host = new([.. hostJoints], Limbs(host, hostJoints, 1, limbs), Mounts(host, hostJoints, 1, mounts));
-        Guest = new([.. guestJoints], Limbs(guest, guestJoints, scale, limbs), Mounts(guest, guestJoints, scale, mounts));
+        Host = new([.. hostJoints], Limbs(host, hostJoints, 1, limbs), Mounts(host, hostJoints, 1, "", mounts));
+        Guest = new([.. guestJoints], Limbs(guest, guestJoints, scale, limbs), Mounts(guest, guestJoints, scale, guestPrefix, mounts));
         Skeleton = new(joints.ToArray()) { Limbs = [.. limbs], Mounts = [.. mounts], TravelScale = host.TravelScale };
     }
 
@@ -92,7 +94,7 @@ public sealed class SkeletonGraft2D
         return [.. map];
     }
 
-    private static ImmutableArray<MountId> Mounts(Skeleton2D skeleton, JointId[] joints, float scale, List<Mount2D> mounts)
+    private static ImmutableArray<MountId> Mounts(Skeleton2D skeleton, JointId[] joints, float scale, string prefix, List<Mount2D> mounts)
     {
         var map = new MountId[skeleton.Mounts.Length];
         for (var i = 0; i < map.Length; i++)
@@ -101,7 +103,7 @@ public sealed class SkeletonGraft2D
             map[i] = Stays(joints, mount.At, mount.Turn, mount.Toward) ? (MountId)mounts.Count : MountId.None;
             if (map[i] != MountId.None)
             {
-                mounts.Add(new(mount.Name, Renumber(mount.At, joints), Renumber(mount.Turn, joints), Renumber(mount.Toward, joints),
+                mounts.Add(new(prefix + mount.Name, Renumber(mount.At, joints), Renumber(mount.Turn, joints), Renumber(mount.Toward, joints),
                     new(mount.Local.Translation * scale, mount.Local.Rotation), mount.Layer));
             }
         }

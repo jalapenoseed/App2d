@@ -43,15 +43,15 @@ public sealed partial class Arsenal
         _energy = _spellTuning.StartingEnergy;
 
         _melee = new PlayerMelee(collision, ownerBody, ownerFaction,
-            duration => { Director.ResetContact(); MeleeAttackStarted?.Invoke(duration); }, Publish,
-            duration => { Director.ResetContact(); DownAttackStarted?.Invoke(duration); }, overlapsSpikes,
+            _ => Director.ResetContact(), Publish,
+            _ => Director.ResetContact(), overlapsSpikes,
             hero, Throw, Director.PoseForHit);
         // Arrows and what is thrown fly together; each launch says what it is.
         _shots = new(ids, collision, ownerBody.EntityId, worldLayer, hero.WorldUnitsPerModelUnit,
             (position, pointed) => Publish(new ShotLanded(position, pointed)));
         _bow = new((from, facing) => _shots.Launch(Launched(WeaponId.Bow), ownerBody.Position, from, facing), bowLaunchPoint, _spellPosition,
             spells.ShotChargeSeconds, spells.ShotRecoverySeconds, () => SpendEnergy(spells.ShotCost),
-            () => { Director.ResetContact(); ShotStarted?.Invoke(); }, Publish);
+            Director.ResetContact, Publish);
         _blasts = new(ids, collision, ownerBody.EntityId, worldLayer, hero.WorldUnitsPerModelUnit,
             (position, _) => Publish(new EnergyBlastImpact(position)));
         _blastLaunchPoint = hero.BlastLaunchPoint();
@@ -88,10 +88,6 @@ public sealed partial class Arsenal
     }
     public AttackState CaptureActionState() => _melee.IsAttackActive
         ? _melee.CaptureActionState() : _bow.CaptureActionState();
-
-    public event Action<float>? MeleeAttackStarted;
-    public event Action<float>? DownAttackStarted;
-    public event Action? ShotStarted;
 
     public bool ConsumeDownAttackBounce() => _melee.ConsumeBounce();
     public bool IsDrawingBow => _bow.IsCharging;

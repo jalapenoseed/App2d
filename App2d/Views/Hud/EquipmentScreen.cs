@@ -45,8 +45,9 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
     private static readonly Color4b Gold = new(239, 204, 137), WrongSlot = new(230, 126, 114);
     private static readonly (WardrobeSlot Slot, string Label)[] LeftSlots =
     [
-        (WardrobeSlot.Head, "Helmet"), (WardrobeSlot.Neck, "Neck"), (WardrobeSlot.Torso, "Torso"),
+        (WardrobeSlot.Head, "Head"), (WardrobeSlot.Neck, "Neck"), (WardrobeSlot.Torso, "Torso"),
         (WardrobeSlot.Hips, "Hips"), (WardrobeSlot.Thighs, "Upper legs"), (WardrobeSlot.Shins, "Lower legs"),
+        (WardrobeSlot.Robe, "Robe"),
     ];
     private static readonly (WardrobeSlot Slot, string Label)[] RightSlots =
     [
@@ -60,11 +61,12 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
         for (var i = 0; i < Wardrobe.Columns * Wardrobe.Rows; i++)
             yield return new(570 + i % Wardrobe.Columns * 74, 176 + i / Wardrobe.Columns * 74, Index: i);
         for (var i = 0; i < LeftSlots.Length; i++)
-            yield return new(46, 126 + i * 72, Slot: LeftSlots[i].Slot, Label: LeftSlots[i].Label);
+            yield return new(46, 120 + i * 64, Slot: LeftSlots[i].Slot, Label: LeftSlots[i].Label);
         for (var i = 0; i < RightSlots.Length; i++)
-            yield return new(446, 126 + i * 72, Slot: RightSlots[i].Slot, Label: RightSlots[i].Label);
-        yield return new(46, 558, Slot: WardrobeSlot.LeftWeapon, Label: "Left weapon");
-        yield return new(446, 558, Slot: WardrobeSlot.RightWeapon, Label: "Right weapon");
+            yield return new(446, 120 + i * 64, Slot: RightSlots[i].Slot, Label: RightSlots[i].Label);
+        yield return new(446, 504, Slot: WardrobeSlot.Cape, Label: "Cape");
+        yield return new(46, 570, Slot: WardrobeSlot.LeftWeapon, Label: "Left weapon");
+        yield return new(446, 570, Slot: WardrobeSlot.RightWeapon, Label: "Right weapon");
     }
 
     public bool IsOpen { get; private set; }
@@ -204,7 +206,7 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
             shortcut = true;
         }
         draw.AddLine(At(24, 83), At(1056, 83), Border.PackedValue);
-        draw.AddRectFilled(At(24, 99), At(528, 613), Stage.PackedValue, 10 * _scale);
+        draw.AddRectFilled(At(24, 99), At(528, 624), Stage.PackedValue, 10 * _scale);
         draw.AddImage(_previewId, At(142, 151), At(410, 551));
         draw.AddLine(At(170, 548), At(383, 548), Border.PackedValue, _scale);
 
@@ -214,7 +216,7 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
 
         FinishDrag();
         draw.AddLine(At(24, 634), At(1056, 634), Border.PackedValue);
-        var status = _message ?? "Drag a weapon to either hand. Right-click to unequip. An empty hand punches.";
+        var status = _message ?? "Drag gear to a slot or double-click to equip. Right-click to unequip.";
         if (_usingGamepad && _message is null)
         {
             var target = Item(_focus)?.Name ?? "Empty";
@@ -240,7 +242,7 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
     private void DrawCell(ImDrawListPtr draw, Cell cell)
     {
         var min = At(cell.X, cell.Y);
-        var width = cell.Slot is null ? 66 : 50;
+        var width = cell.Slot is null ? 66 : 46;
         var size = new Vector2(width) * _scale;
         var max = min + size;
         var item = Item(cell);
@@ -330,14 +332,13 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
 
     private void PrepareImages(GraphicsDevice device, ImGuiHost gui)
     {
-        _renderer ??= new(device);
         foreach (var item in wardrobe.Items)
         {
             if (_icons.ContainsKey(item.Id)) continue;
             var target = RenderCapture2D.CreateTarget(device, 112, 112);
             _iconDrawing.Clear();
             AttachmentPainter.Paint(_iconDrawing, CharacterPose.Rest(Wardrobe.IconSkeleton).Posed, item.Icon);
-            RenderDrawing(device, target, _iconDrawing, .76f);
+            RenderIcon(device, target);
             _icons.Add(item.Id, (target, gui.Register(target)));
         }
         var width = Math.Max(1, (int)(268 * _scale));
@@ -352,6 +353,11 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
             _preview = RenderCapture2D.CreateTarget(device, width, height);
             _previewId = gui.Register(_preview);
         }
+        RenderPreview(device, _preview);
+    }
+
+    internal void RenderPreview(GraphicsDevice device, RenderTarget2D target)
+    {
         var moves = wardrobe.Moves;
         var idle = moves[HeroMoves.Idle];
         var leftShield = wardrobe.Equipped(WardrobeSlot.LeftWeapon)?.Weapon is { } lw && WeaponCatalog.Get(lw.Kind).Style == SwingStyle.Shield
@@ -365,17 +371,27 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
         _drawing.Clear();
         wardrobe.Dress(_dressed, pose, idle, (float)(_clock % idle.Duration), WeaponId.None);
         AttachmentPainter.Paint(_drawing, pose.Posed, CollectionsMarshal.AsSpan(_dressed), (float)_clock);
-        RenderDrawing(device, _preview, _drawing, .91f);
+
+        // Use the body at rest and leave room above it for gear. Keep the floor fixed through changes of outfit and pose.
+        var ppu = target.Height * .74f / moves.Hero.Height;
+        var anchor = new Vector2f(target.Width * .5f, target.Height * .97f);
+        RenderDrawing(device, target, _drawing, anchor, ppu);
     }
 
-    private void RenderDrawing(GraphicsDevice device, RenderTarget2D target, LayeredMesh drawing, float fit)
+    private void RenderIcon(GraphicsDevice device, RenderTarget2D target)
     {
-        var min = drawing.Min;
-        var max = drawing.Max;
-        var ppu = MathF.Min(target.Width / MathF.Max(.01f, max.X - min.X), target.Height / MathF.Max(.01f, max.Y - min.Y)) * fit;
+        var min = _iconDrawing.Min;
+        var max = _iconDrawing.Max;
+        var ppu = MathF.Min(target.Width / MathF.Max(.01f, max.X - min.X), target.Height / MathF.Max(.01f, max.Y - min.Y)) * .76f;
         var anchor = new Vector2f(target.Width / 2f - (min.X + max.X) / 2 * ppu, target.Height / 2f + (min.Y + max.Y) / 2 * ppu);
+        RenderDrawing(device, target, _iconDrawing, anchor, ppu);
+    }
+
+    private void RenderDrawing(GraphicsDevice device, RenderTarget2D target, LayeredMesh drawing, Vector2f anchor, float ppu)
+    {
+        _renderer ??= new(device);
         using var bound = device.UseRenderTarget(target, Color4b.Transparent);
-        _renderer!.DrawActor(drawing, LayeredMeshRenderer.Projection(target.Width, target.Height, anchor, ppu), Matrix.Identity);
+        _renderer.DrawActor(drawing, LayeredMeshRenderer.Projection(target.Width, target.Height, anchor, ppu), Matrix.Identity);
     }
 
     public void ReleaseDevice(ImGuiHost? gui)

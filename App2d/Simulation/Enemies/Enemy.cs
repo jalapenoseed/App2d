@@ -1,4 +1,5 @@
 using App2d.Animation;
+using App2d.Cast.Skeletons;
 using App2d.Core;
 using App2d.Core.Characters;
 using App2d.Core.Collision;
@@ -52,6 +53,9 @@ public sealed class Enemy : ICombatant
     private float _retreatRemaining;
     private bool _retreatUsed;
     private bool _chargeBlocked;
+    private readonly Dictionary<string, ResolvedAction> _resolved = [];
+    private string? _nextAction;
+    private int _comboStep;
     private bool IsChargeAction => _animator.Action?.Name == CharacterAnimator.Charge;
     private float ChargeStart => _animator.Action?.Cue("rush")?.Seconds ?? Type.Control.ChargeStartSeconds;
     private float ChargeEnd => _animator.Action?.Cue("brake")?.Seconds ?? Type.Control.ChargeEndSeconds;
@@ -66,7 +70,7 @@ public sealed class Enemy : ICombatant
         _animator = new(type.Character);
         _canStandOn = CanStandOn;
         _recoveryAltitude = RecoveryAltitude;
-        _shootsArrows = type.Character.Action(CharacterAnimator.Attack)?.Projectile?.Pointed == true;
+        _shootsArrows = (type.Character.Action(CharacterAnimator.Attack)?.Projectile ?? type.Weapon?.Projectile)?.Pointed == true;
         _reaction = new(type.StaggerSeconds);
         _collision = physics.CollisionSystem;
         _physics = physics;
@@ -140,10 +144,27 @@ public sealed class Enemy : ICombatant
 
     private bool TryStartAction(string name)
     {
-        if (!_animator.TryStart(name)) return false;
-        _cooldown = _animator.ActionDuration + Type.Control.Cooldown;
+        if (Character.Action(name) is not { } action) return false;
+        if (!_resolved.TryGetValue(name, out var resolved)) _resolved[name] = resolved = Resolve(action);
+        _animator.Start(resolved);
+        // A combo runs on without the wait until its last action.
+        var chains = action.Next is not null && _comboStep + 1 < Type.Control.Combo;
+        _nextAction = chains ? action.Next : null;
+        _comboStep = chains ? _comboStep + 1 : 0;
+        _cooldown = _animator.ActionDuration + (chains ? 0 : Type.Control.Cooldown);
         _chargeBlocked = false;
         return true;
+    }
+
+    /// <summary>The action as this enemy performs it: with its weapon's speed, and on a swing the weapon's damage and reach.</summary>
+    private ResolvedAction Resolve(CharacterAction action) => Type.Weapon is not { } weapon ? Character.Resolve(action)
+        : action.Hits.IsDefaultOrEmpty ? Character.Resolve(action, weapon.Speed)
+        : weapon.ResolveMelee(Character, action, PersonSkeleton.RightGrip);
+
+    private void EndCombo()
+    {
+        _nextAction = null;
+        _comboStep = 0;
     }
 
     public void Update(float dt, Vector2f targetPosition)
@@ -181,6 +202,7 @@ public sealed class Enemy : ICombatant
             if (_animator.Action is null && _flight.Ready && _cooldown <= 0 && CanFly(targetPosition - Body.Position) &&
                 TryStartAction(CharacterAnimator.Attack))
             {
+                _attackTarget = targetPosition;
                 _flight.Begin(Body.Position);
                 velocity = Vector2f.Zero;
             }
@@ -248,8 +270,10 @@ public sealed class Enemy : ICombatant
             inRange = false;
         }
 
+        // The target got away before the next swing: the combo is over.
+        if (!inRange && _cooldown <= 0) EndCombo();
         if (_cooldown <= 0 && (inRange || (canCharge && ChargeLaneClear(dt, delta))) &&
-            TryStartAction(inRange ? CharacterAnimator.Attack : CharacterAnimator.Charge))
+            TryStartAction(inRange ? _nextAction ?? CharacterAnimator.Attack : CharacterAnimator.Charge))
         {
             _attackTarget = targetPosition;
             _retreatUsed = false;
@@ -365,7 +389,8 @@ public sealed class Enemy : ICombatant
                 _events.Add(new EnemyCue(Id, Root, sound));
             }
 
-            if (IsAlive && e.IsCue && e.Name == CharacterAnimator.Launch && _animator.Action?.Projectile is { } shot)
+            // An action launches its own projectile, or else what the weapon launches.
+            if (IsAlive && e.IsCue && e.Name == CharacterAnimator.Launch && (_animator.Action?.Projectile ?? Type.Weapon?.Projectile) is { } shot)
             {
                 Launch(shot);
             }
@@ -434,16 +459,16 @@ public sealed class Enemy : ICombatant
 
     private void Launch(Projectile projectile)
     {
-        var (point, axis) = Character.LaunchPoint(Pose);
-        var from = point * Scale;
+        var from = Character.LaunchPoint(Pose).Point * Scale;
         if (LaunchBlocked(from))
         {
             _events.Add(new EnemyCue(Id, from, "blocked"));
             return;
         }
-        var velocity = projectile.FlightSeconds > 0
-            ? (_attackTarget - from) / projectile.FlightSeconds + new Vector2f(0, projectile.Gravity * Scale * projectile.FlightSeconds / 2)
-            : (axis * projectile.Speed + new Vector2f(0, projectile.Loft)) * Scale;
+        // Aimed at where the target was when the action began. A set flight time lobs it; otherwise its speed says how long it takes.
+        var aim = _attackTarget - from;
+        var seconds = projectile.FlightSeconds > 0 ? projectile.FlightSeconds : MathF.Max(.05f, aim.Length() / (projectile.Speed * Scale));
+        var velocity = aim / seconds + new Vector2f(0, projectile.Gravity * Scale * seconds / 2);
         _shots.Launch(projectile, Scale, from, velocity);
     }
 
@@ -596,6 +621,7 @@ public sealed class Enemy : ICombatant
         }
 
         // A hit interrupts an attack and staggers; contacts are released and re-captured from the next pose.
+        EndCombo();
         if (IsAlive)
         {
             _reaction.Hit(_animator, Math.Sign(knockback.X));

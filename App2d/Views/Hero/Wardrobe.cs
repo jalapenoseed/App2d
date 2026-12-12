@@ -10,7 +10,7 @@ using static App2d.Cast.Skeletons.PersonSkeleton;
 
 namespace App2d.Views.Hero;
 
-internal enum WardrobeSlot { Shoes, Gloves, Shins, Thighs, Hips, Torso, Shoulders, UpperArms, Forearms, Neck, Head, LeftWeapon, RightWeapon }
+internal enum WardrobeSlot { Shoes, Gloves, Shins, Thighs, Hips, Torso, Shoulders, UpperArms, Forearms, Neck, Head, LeftWeapon, RightWeapon, Robe, Cape }
 
 /// <summary>
 /// Something the player can wear: its pieces on the hero's mounts, and the same thing on its own for an icon.
@@ -51,6 +51,9 @@ internal sealed class Wardrobe
             new("copper-greaves", "Copper greaves", WardrobeSlot.Shins,
                 [.. PersonWardrobe.CopperGreaves(LeftShinArt), .. PersonWardrobe.CopperGreaves(RightShinArt, localTransform: Similarity2D.FlipX)], PersonWardrobe.CopperGreaves(0)),
             .. WeaponCatalog.All.Where(item => !item.Kind.IsNone && !WeaponLoadout.Starting.Contains(item.Kind)).Select(WeaponItem),
+            new("wizard-hat", "Wizard hat", WardrobeSlot.Head, PersonWizardClothing.Hat(HeadArt), PersonWizardClothing.Hat(0)),
+            new("wizard-robe", "Wizard robe", WardrobeSlot.Robe, PersonWizardClothing.Robe(icon: false), PersonWizardClothing.Robe(icon: true)),
+            new("cape", "Crimson cape", WardrobeSlot.Cape, PersonWizardClothing.Cape(icon: false), PersonWizardClothing.Cape(icon: true)),
         ];
         WardrobeItem[] plate =
         [
@@ -171,9 +174,9 @@ internal sealed class Wardrobe
     /// Fills <paramref name="drawn"/> with everything drawn for a pose, replacing what it held: the hero and what is
     /// equipped, with the active weapon in its equipped hand. Stowed weapons ride on the back.
     /// </summary>
-    public void Dress(List<Attachment> drawn, CharacterPose pose, SkeletonClip2D clip, float seconds, WeaponId gear)
+    public void Dress(List<Attachment> drawn, CharacterPose pose, SkeletonClip2D clip, float seconds, WeaponId gear, Vector2f capeAirflow = default)
     {
-        var helmetOn = Equipped(WardrobeSlot.Head) is not null;
+        var helmetOn = Equipped(WardrobeSlot.Head) is { Id: "plate-helmet" };
         drawn.Clear();
         Moves.Hero.AppendDrawn(drawn, pose, helmetOn
             ? static worn => worn.Mount is not (SwordHand or BowHand or HeadArt)
@@ -181,6 +184,16 @@ internal sealed class Wardrobe
         foreach (var item in _equipped)
         {
             if (item is null) continue;
+            if (item.Slot == WardrobeSlot.Cape)
+            {
+                PersonWizardClothing.DressCape(drawn, item.Worn, capeAirflow, pose.SeenFromBehind);
+                continue;
+            }
+            if (item.Slot == WardrobeSlot.Robe)
+            {
+                PersonWizardClothing.DressRobe(drawn, item.Worn, pose.Posed);
+                continue;
+            }
             var pieces = item.Worn;
             if (item.Weapon is { } weapon)
             {

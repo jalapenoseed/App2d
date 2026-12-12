@@ -2,7 +2,9 @@ using App2d.Cast.Clips;
 using App2d.Core.Animation;
 using App2d.Core.Characters.Attachments;
 using App2d.Cast.Skeletons;
+using App2d.Core.Geometry.Primitives.Operations;
 using App2d.Core.Geometry.Shapes;
+using App2d.Core.Kinematics;
 
 namespace App2d.Cast;
 
@@ -15,6 +17,8 @@ public static partial class Roster
     private const string ClubCavemanKey = "club-caveman";
     private const string RockThrowerKey = "rock-thrower";
     private const string ShieldDefenderKey = "shield-defender";
+    private const string SwordsmanKey = "swordsman";
+    private const string WingedThrowerKey = "winged-thrower";
 
     /// <summary>A tall, thin guard who thrusts a spear.</summary>
     public static EnemyType SpearGuard => ResolveEnemy(SpearGuardKey);
@@ -284,5 +288,107 @@ public static partial class Roster
             ],
         };
         return new("Shell-shield defender", character, new() { WalkSpeed = .8f, Range = 1.1f, VerticalRange = .75f, Cooldown = .5f, RespectTerrain = true }) { Health = 8, KnockbackResistance = 1.5f, Guard = guardIndex, EditorColor = new(145, 162, 118) };
+    }
+
+    /// <summary>A soldier in plate who fights with the player's own sword: the same three swings, slowed so each can be read.</summary>
+    public static EnemyType Swordsman => ResolveEnemy(SwordsmanKey);
+
+    private static EnemyType CreateSwordsman(GameResources resources)
+    {
+        var sword = resources.Get<WeaponDefinition>("sword");
+        var combo = SwordCombo(new(sword.Damage, "hit"));
+        var character = new Combatant
+        {
+            Name = SwordsmanKey,
+            Skeleton = resources.Get<Skeleton2D>("person"),
+            Body = PersonBody.Build(skin: "#e9d3bd", shirt: "#3f4756"),
+            Worn =
+            [
+                PersonFace.Wear(PersonSkeleton.HeadArt, 1, "angry"),
+                sword.Part!.Wear(PersonSkeleton.SwordHand, "sword"),
+                resources.Get<CharacterPart>("armor/plate-cuirass").Wear(PersonSkeleton.BodyArt, "plate-cuirass"),
+                resources.Get<CharacterPart>("armor/plate-pauldron").Wear(PersonSkeleton.RightShoulderArt, "plate-pauldron"),
+                new("hair", PersonSkeleton.HeadArt, PersonWardrobe.WildHair(PersonSkeleton.HeadArt, PersonWardrobe.HairBrown)),
+                resources.Get<CharacterPart>("gear/boot").Wear(PersonSkeleton.LeftFootArt, "boot-left"),
+                resources.Get<CharacterPart>("gear/boot").Wear(PersonSkeleton.RightFootArt, "boot-right"),
+            ],
+            Roles = new Dictionary<string, SkeletonClip2D>
+            {
+                ["idle"] = PersonClips.PersonIdle,
+                ["walk"] = PersonClips.PersonWalk,
+                ["run"] = PersonClips.PersonRun,
+                ["hit"] = PersonClips.PersonHit,
+                ["death"] = PersonClips.PersonDeath,
+            },
+            Actions = combo.Actions,
+            Movement = Rectangle2D.FromSize(.55f, 1.705f, new(0, .8525f)),
+            Colliders =
+            [
+                .. combo.Colliders,
+                CharacterCollider.OnJoint("body", ColliderUse.Hurt, Rectangle2D.FromSize(.46f, .93f), PersonSkeleton.Hips, new(-.02165f, .325f)),
+                CharacterCollider.OnJoint("head", ColliderUse.Hurt, Rectangle2D.FromSize(.6f, .6f), PersonSkeleton.Head),
+                CharacterCollider.OnJoint("legs", ColliderUse.Hurt, Rectangle2D.FromSize(.332f, .92f), PersonSkeleton.LeftHip, new(.096f, -.39f)),
+            ],
+        };
+        return new("Swordsman", character, new() { WalkSpeed = 1.6f, Range = 1.5f, VerticalRange = .9f, Cooldown = 1.1f, Combo = 3, RespectTerrain = true })
+        {
+            Health = 12,
+            KnockbackResistance = 1.3f,
+            // The player's swings last a sixth to a quarter of a second. At that speed an enemy's cannot be answered.
+            Weapon = sword with { Speed = .4f },
+            EditorColor = new(170, 178, 196),
+        };
+    }
+
+    /// <summary>A javelin thrower with wings, who keeps to the air above its target.</summary>
+    public static EnemyType WingedThrower => ResolveEnemy(WingedThrowerKey);
+
+    private static EnemyType CreateWingedThrower(GameResources resources)
+    {
+        var wings = Wings.OnPerson;
+        var javelins = resources.Get<WeaponDefinition>("throwing-spears");
+        var javelin = javelins.Part!;
+        var toss = EnemyClips.RockThrowerThrow;
+        var character = new Combatant
+        {
+            Name = WingedThrowerKey,
+            Skeleton = wings.Skeleton,
+            Body = [.. wings.Art, .. PersonBody.Build(skin: "#f3dcc6", shirt: "#f3dcc6")],
+            Worn =
+            [
+                PersonFace.Wear(PersonSkeleton.HeadArt, 1, "smug"),
+                // The javelin leaves the hand from its middle, where it is held.
+                javelins.InHand(PersonSkeleton.SwordHand) with { LaunchPoint = javelin.LaunchPoint ?? javelin.Bounds().Center },
+                javelins.Carrier!.Value.Part.Wear(PersonSkeleton.BodyArt, "spear-quiver"),
+                new("hide-wrap", PersonSkeleton.BodyArt, PersonWardrobe.HideWrap(PersonSkeleton.BodyArt, PersonWardrobe.HideOchre)),
+                new("hair", PersonSkeleton.HeadArt, PersonWardrobe.WildHair(PersonSkeleton.HeadArt, PersonWardrobe.HairRusset, large: true)),
+            ],
+            Roles = new Dictionary<string, SkeletonClip2D>
+            {
+                ["idle"] = wings.Beating(PersonClips.PersonIdle),
+                ["hit"] = PersonClips.PersonHit,
+                ["death"] = PersonClips.PersonDeath,
+            },
+            Actions =
+            [
+                // Over the hover, so the wings keep beating through the throw. What it throws is the weapon's.
+                new("attack", toss) { Mask = PersonSkeleton.UpperBody, BlendIn = .12f, BlendOut = .16f, Cues = [Cue("launch", toss, "release", "rock-throw")] },
+            ],
+            Movement = Rectangle2D.FromSize(.5f, 1.705f, new(0, .8525f)),
+            Colliders =
+            [
+                CharacterCollider.OnJoint("body", ColliderUse.Hurt, Rectangle2D.FromSize(.46f, .93f), PersonSkeleton.Hips, new(-.02165f, .325f)),
+                CharacterCollider.OnJoint("head", ColliderUse.Hurt, Rectangle2D.FromSize(.6f, .6f), PersonSkeleton.Head),
+                CharacterCollider.OnJoint("legs", ColliderUse.Hurt, Rectangle2D.FromSize(.332f, .92f), PersonSkeleton.LeftHip, new(.096f, -.39f)),
+            ],
+        };
+        return new("Winged javelin thrower", character, new() { Range = 6, Cooldown = 1.3f, Flight = new(HoverHeight: 2.4f, Speed: 3.4f, ReadyDistance: 2) })
+        {
+            Health = 6,
+            KnockbackResistance = .9f,
+            // Slower in the air than from the player's hand, so it can be seen coming.
+            Weapon = javelins with { Projectile = javelins.Projectile! with { Speed = 9 } },
+            EditorColor = new(214, 205, 180),
+        };
     }
 }

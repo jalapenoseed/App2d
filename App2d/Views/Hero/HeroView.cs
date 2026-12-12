@@ -26,6 +26,7 @@ public sealed class HeroView : IDisposable
     /// <summary>Where the blade starts, along the sword from the grip.</summary>
     private const float GuardAlongBlade = .07f;
     private PlayerState _state;
+    private Vector2f _capeAirflow;
     private double _clock;
     private bool _enabled = true;
     public bool Enabled
@@ -58,6 +59,7 @@ public sealed class HeroView : IDisposable
     public void Reset()
     {
         _swoosh.Reset();
+        _capeAirflow = default;
         _visual.Pose = null;
     }
 
@@ -71,6 +73,9 @@ public sealed class HeroView : IDisposable
     public void Advance(float dt)
     {
         _clock += dt;
+        var travel = _state.LinearVelocity - _state.GroundVelocity;
+        var airflow = new Vector2f(Math.Clamp(MathF.Abs(travel.X) / 850f, 0, 1), Math.Clamp(travel.Y / 760f, -1, 1));
+        _capeAirflow += (airflow - _capeAirflow) * (1f - MathF.Exp(-9f * dt));
         Update();
     }
 
@@ -87,7 +92,7 @@ public sealed class HeroView : IDisposable
         var pose = _director.VisualPose;
         var seconds = (float)Math.Min(frame.PropSeconds, frame.PropClip.Duration);
         _visual.Pose = pose;
-        Wardrobe.Dress(_visual.Drawn, pose, frame.PropClip, seconds, frame.Gear);
+        Wardrobe.Dress(_visual.Drawn, pose, frame.PropClip, seconds, frame.Gear, _capeAirflow);
         RecordSwoosh(frame, seconds, pose);
         _visual.IsVisible = _enabled && Visible();
     }

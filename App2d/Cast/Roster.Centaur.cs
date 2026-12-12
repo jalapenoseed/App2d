@@ -17,15 +17,20 @@ public static partial class Roster
 {
     private const string CentaurKey = "centaur";
     private const string CentaurArcherKey = "centaur-archer";
+    private const string WingedCentaurKey = "winged-centaur";
 
     public static EnemyType Centaur => ResolveEnemy(CentaurKey);
     public static EnemyType CentaurArcher => ResolveEnemy(CentaurArcherKey);
+    /// <summary>The centaur archer with wings: it keeps to the air and shoots down from there.</summary>
+    public static EnemyType WingedCentaur => ResolveEnemy(WingedCentaurKey);
 
     private const float RushStart = .55f;
     private const float BrakeStart = 1.15f;
 
-    private static EnemyType CreateCentaur(GameResources resources, WeaponId weapon)
+    private static EnemyType CreateCentaur(GameResources resources, WeaponId weapon, bool winged = false)
     {
+        // Wings keep the centaur's numbering, so everything below is the same with or without them.
+        var wings = winged ? Wings.OnCentaur : null;
         var graft = CentaurRig.Graft;
         var item = resources.Get<WeaponDefinition>(weapon.Id);
         var archer = item.Style == SwingStyle.Bow;
@@ -43,9 +48,9 @@ public static partial class Roster
         var bowAttack = CentaurRig.Person(PersonClips.BowAttack);
         var character = new Combatant
         {
-            Name = archer ? CentaurArcherKey : CentaurKey,
-            Skeleton = CentaurRig.Skeleton,
-            Body = [.. CentaurRig.Body.Select(PaintCoat), .. riderGear],
+            Name = winged ? WingedCentaurKey : archer ? CentaurArcherKey : CentaurKey,
+            Skeleton = wings?.Skeleton ?? CentaurRig.Skeleton,
+            Body = [.. wings?.Art ?? [], .. CentaurRig.Body.Select(PaintCoat), .. riderGear],
             Worn =
             [
                 PersonFace.Wear(graft.Guest[PersonSkeleton.HeadArt], CentaurRig.RiderScale, "angry"),
@@ -53,7 +58,7 @@ public static partial class Roster
             ],
             Roles = new Dictionary<string, SkeletonClip2D>
             {
-                [CharacterAnimator.Idle] = CentaurRig.Idle,
+                [CharacterAnimator.Idle] = wings?.Beating(CentaurRig.Idle) ?? CentaurRig.Idle,
                 [CharacterAnimator.Walk] = CentaurRig.Horse(QuadrupedClips.QuadrupedWalk),
                 [CharacterAnimator.ChargeWindup] = horseScrape,
                 [CharacterAnimator.ChargeRush] = CentaurRig.Horse(QuadrupedClips.QuadrupedRush),
@@ -98,6 +103,11 @@ public static partial class Roster
                 CharacterCollider.OnJoint("rider", ColliderUse.Hurt, Rectangle2D.FromSize(.62f, 1.2f), graft.Guest[PersonSkeleton.Hips], new(0, .56f)),
             ],
         };
+        if (wings is not null)
+        {
+            return new("Winged centaur", character, new() { Range = 6.4f, Cooldown = 1.1f, Flight = new(HoverHeight: 2.6f, Speed: 3, ReadyDistance: 2) })
+            { Health = 14, KnockbackResistance = 2.4f, EditorColor = new(120, 110, 150) };
+        }
         return new(archer ? "Centaur archer" : "Centaur", character, archer ? new()
         {
             WalkSpeed = 1.35f,

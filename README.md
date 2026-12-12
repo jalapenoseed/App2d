@@ -31,6 +31,7 @@ The hero starts with a sword and shell shield. With a bow equipped, hold its but
 The sword and falchion share a three-cut combo, the spear and short spear share a thrust, and the bearded axe and war hammer share an overhead swing. The weapon catalog sets each item's art, reach, damage and swing speed.
 Tap `C` or gamepad `X` for Energy Blast. Stand still for 0.6 seconds to launch a lightning orb in the direction you face. Hold `R` or gamepad `B` for one second to heal 20% of maximum health. Each completed cast costs 30 energy. Moving, using a weapon, or taking damage interrupts the cast and preserves the energy.
 Open or close equipment with `View` or `F7`. Drag a weapon to either slot, drag between slots to swap them, or right-click to unequip.
+The wizard robe and crimson cape are in the starting inventory and fit over plate armor. The wizard hat swaps with your helmet in the Head slot. Double-click any inventory item to equip it.
 On a controller, move between slots with the D-pad or left stick. Press `A` to pick up an item, then `A` on its destination to place or swap it. `X` quick-equips an inventory item or unequips a worn item. `B` cancels a pickup or closes equipment.
 Tools: `F1` level editor, `F2` map list (levels with several maps), `F3` jump arcs, `F5` debug panel, `F6` resource browser, `F7` equipment.
 

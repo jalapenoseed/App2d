@@ -55,6 +55,11 @@ public sealed class CharacterTests
 
         foreach (var slot in Enum.GetValues<WardrobeSlot>())
         {
+            if (slot is WardrobeSlot.Robe or WardrobeSlot.Cape)
+            {
+                Assert.Null(wardrobe.Equipped(slot));
+                continue;
+            }
             var item = Assert.IsType<WardrobeItem>(wardrobe.Equipped(slot));
             var expectedAtIdle = item.Weapon is { } weapon && WeaponCatalog.Get(weapon.Kind).Style == SwingStyle.Shield
                 ? (slot == WardrobeSlot.LeftWeapon ? weapon.LeftHand : weapon.RightHandAtSide).Pieces
@@ -93,6 +98,58 @@ public sealed class CharacterTests
         Assert.True(wardrobe.Equip(copperCell, WardrobeSlot.Shins));
         Assert.Equal("copper-greaves", wardrobe.Equipped(WardrobeSlot.Shins)?.Id);
         Assert.Same(steelGreaves, wardrobe.Inventory[copperCell]);
+    }
+
+    [Fact]
+    public void WizardClothingLayersOverPlateAndTheCapeRespondsToAirflow()
+    {
+        var moves = new HeroMoves(Roster.Hero);
+        var wardrobe = new Wardrobe(moves);
+        var helmet = wardrobe.Equipped(WardrobeSlot.Head);
+        var plate = wardrobe.Equipped(WardrobeSlot.Torso);
+        var idle = moves[HeroMoves.Idle];
+        var pose = CharacterPose.Sample(moves.Skeleton, idle, .5).SetAttachmentState(PersonFace.Slot, PersonFace.Default);
+        var iconPose = CharacterPose.Rest(Wardrobe.IconSkeleton);
+        var mesh = new LayeredMesh();
+        var drawn = new List<Attachment>();
+
+        foreach (var id in new[] { "wizard-hat", "wizard-robe", "cape" })
+        {
+            var cell = Assert.Single(Enumerable.Range(0, wardrobe.Inventory.Count), i => wardrobe.Inventory[i]?.Id == id);
+            var item = Assert.IsType<WardrobeItem>(wardrobe.Inventory[cell]);
+            Assert.False(wardrobe.Equip(cell, WardrobeSlot.Torso));
+            Assert.True(wardrobe.Equip(cell));
+            Assert.Same(item, wardrobe.Equipped(item.Slot));
+            mesh.Clear();
+            AttachmentPainter.Paint(mesh, iconPose.Posed, item.Icon);
+            Assert.True(mesh.Max.Z - mesh.Min.Z > .05f, $"{item.Name} icon needs real depth.");
+        }
+        Assert.Contains(helmet, wardrobe.Inventory);
+        Assert.Same(plate, wardrobe.Equipped(WardrobeSlot.Torso));
+
+        wardrobe.Dress(drawn, pose, idle, .5f, WeaponId.None);
+        Assert.All(helmet!.Worn, piece => Assert.DoesNotContain(piece, drawn));
+        Assert.All(plate!.Worn, piece => Assert.Contains(piece, drawn));
+        Assert.Contains(drawn.OfType<MountedSolid>(), piece => piece.Name == "hat-brim");
+        Assert.Contains(drawn.OfType<MountedSolid>(), piece => piece.Name == "robe-skirt" && piece.Deform is not null);
+        Assert.Contains(drawn.OfType<MountedAttachment>(), piece => piece.Mount == PersonSkeleton.HeadArt && piece.Name == "face/left-pupil");
+
+        mesh.Clear();
+        Assert.Single(drawn, piece => piece.Name == "cape-cloth").Paint(mesh, pose.Posed, .5f);
+        var idleHem = mesh.Min;
+        wardrobe.Dress(drawn, pose, idle, .5f, WeaponId.None, new(1, 0));
+        mesh.Clear();
+        Assert.Single(drawn, piece => piece.Name == "cape-cloth").Paint(mesh, pose.Posed, .5f);
+        Assert.True(mesh.Min.X < idleHem.X - .3f && mesh.Min.Y > idleHem.Y + .3f);
+
+        Assert.True(wardrobe.Unequip(WardrobeSlot.Robe));
+        Assert.True(wardrobe.Unequip(WardrobeSlot.Cape));
+        var helmetCell = Assert.Single(Enumerable.Range(0, wardrobe.Inventory.Count), i => wardrobe.Inventory[i] == helmet);
+        Assert.True(wardrobe.Equip(helmetCell));
+        wardrobe.Dress(drawn, pose, idle, .5f, WeaponId.None);
+        Assert.DoesNotContain(drawn, piece => piece.Name is "cape-cloth" or "robe-skirt" or "hat-brim");
+        Assert.Same(helmet, wardrobe.Equipped(WardrobeSlot.Head));
+        Assert.Same(plate, wardrobe.Equipped(WardrobeSlot.Torso));
     }
 
     [Fact]

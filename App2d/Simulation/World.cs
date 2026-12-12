@@ -157,13 +157,6 @@ public sealed class World : IDisposable
         };
         Player.Blocked += position => _events.Add(new PlayerBlocked(position));
         Arsenal.WeaponOccurred += _events.Add;
-        Arsenal.MeleeAttackStarted += _ =>
-        {
-            var action = Arsenal.CaptureActionState();
-            _events.Add(new PlayerAttacked(action.Kind, action.Weapon));
-        };
-        Arsenal.DownAttackStarted += _ => _events.Add(new PlayerAttacked(AttackKind.Downward, Arsenal.CaptureActionState().Weapon));
-        Arsenal.ShotStarted += () => _events.Add(new PlayerAttacked(AttackKind.Shot));
     }
 
     public WorldSetup Setup { get; }

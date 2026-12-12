@@ -40,7 +40,17 @@ public static partial class AttachmentPainter
                 break;
             case MountedSolid solid:
                 mesh.Layer = pose.MountLayer(solid.Mount) + solid.Layer;
-                PaintSolid(mesh, solid.Solid, solid.Place(pose.MountFrame(solid.Mount)), solid.Material);
+                var placement = solid.Place(pose.MountFrame(solid.Mount));
+                if (solid.Deform is { } deform)
+                {
+                    var count = solid.Solid.Vertices.Count;
+                    Span<Vector3f> vertices = count <= 512 ? stackalloc Vector3f[count] : new Vector3f[count];
+                    for (var i = 0; i < count; i++) vertices[i] = solid.Solid.Vertices[i];
+                    deform(solid, pose, vertices, time);
+                    PaintSolid(mesh, solid.Solid, placement, solid.Material, vertices);
+                }
+                else
+                    PaintSolid(mesh, solid.Solid, placement, solid.Material);
                 break;
             case MountedPath path:
                 PaintMountedPath(mesh, path, pose);
@@ -56,11 +66,12 @@ public static partial class AttachmentPainter
         }
     }
 
-    private static void PaintSolid(LayeredMesh mesh, IndexedMesh3D solid, Frame3D placement, RenderMaterial2D material)
+    private static void PaintSolid(LayeredMesh mesh, IndexedMesh3D solid, Frame3D placement, RenderMaterial2D material,
+        ReadOnlySpan<Vector3f> localVertices = default)
     {
         var edge = material.Edge;
         mesh.Solid(solid, placement, material.FillColor, edge?.Color, edge?.Width ?? 0, DirectionalLight3D.Props,
-            gradientEnd: material.GradientEndColor);
+            gradientEnd: material.GradientEndColor, localVertices: localVertices);
     }
 
     private static void PaintSkin(LayeredMesh mesh, SkinnedShape skin, PosedSkeleton2D pose, float time)

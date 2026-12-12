@@ -182,6 +182,9 @@ public sealed record JointPath(string Name, ImmutableArray<JointId> Joints, Rend
 public sealed record MountedPath(string Name, MountId Mount, ImmutableArray<Vector2f> Points, RenderMaterial2D Material, float Layer = 0)
     : MountedAttachment(Name, Mount, Material, Layer);
 
+/// <summary>Displaces a solid's vertices in its local axes while preserving the rest mesh's topology and material coordinates.</summary>
+public delegate void SolidDeformation3D(MountedSolid solid, PosedSkeleton2D pose, Span<Vector3f> vertices, float time);
+
 /// <summary>
 /// A solid drawn in a mount's own axes: the one kind of piece with real depth. Its faces are shaded by a fixed light and its
 /// silhouette is edged, so a blade or a boot reads as a thing with thickness. X and Y lie in the mount's plane; Z is toward
@@ -189,6 +192,8 @@ public sealed record MountedPath(string Name, MountId Mount, ImmutableArray<Vect
 /// </summary>
 public sealed record MountedSolid(string Name, MountId Mount, IndexedMesh3D Solid, RenderMaterial2D Material, float Layer = 0) : MountedAttachment(Name, Mount, Material, Layer)
 {
+    public SolidDeformation3D? Deform { get; init; }
+
     /// <summary>A solid made by pushing a flat 2D outline out to a thickness.</summary>
     public static MountedSolid Extruded(string name, MountId mount, ReadOnlySpan<Vector2f> outline, float thickness, RenderMaterial2D material, float layer = 0) =>
         new(name, mount, MeshGenerators3D.Extrude(outline, thickness), material, layer);

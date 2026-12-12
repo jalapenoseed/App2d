@@ -155,6 +155,7 @@ public sealed class GameResources : IDisposable
         // Character materials, parts, clips, weapons, and cast.
         PersonPlateArmor.Register(this);
         PersonWardrobe.Register(this);
+        PersonWizardClothing.Register(this);
         FalchionAssets.Register(this);
         Register("hero/idle", HeroClips.CreateIdle, nameof(HeroClips));
         WeaponCatalog.Register(this);

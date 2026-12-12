@@ -37,13 +37,15 @@ public sealed partial class HeroDirector
             Animator.Carry(state.GroundVelocity * dt / Scale);
         ApplyState(state, feet, Clock + dt);
         _history.Record(Clock, _frame);
+        var wasDelayed = _showDelayed;
         Sample(_frame, dt);
         var visual = _hitstop.Sample(_history, Clock, _frame);
         if (visual == _frame) return;
 
         _delayed ??= new(moves.Skeleton);
-        var stance = EquipmentStance?.Invoke(State, visual);
-        _delayed.Sample(visual, dt, Clock, _position, State.Facing < 0, [stance]);
+        // Each hitstop starts clean, then blends its own clip changes as the live pose would.
+        if (!wasDelayed) _delayed.Reset();
+        _delayed.Sample(visual, dt, Clock, _position, State.Facing < 0, [Stance(visual)], CharacterPlayback.BlendTime(visual.PropClip));
         Animator.Character.ApplyAttachmentState(_delayed.Pose, PersonFace.Slot, _face.State);
         _showDelayed = true;
     }
@@ -58,8 +60,7 @@ public sealed partial class HeroDirector
     private void Sample(CharacterFrame frame, float dt)
     {
         _showDelayed = false;
-        var stance = State.IsAlive ? EquipmentStance?.Invoke(State, frame) : null;
-        Animator.Sample(frame, dt, Clock, _position, State.Facing < 0 ? -1 : 1, [stance], CharacterPlayback.BlendTime(frame.PropClip));
+        Animator.Sample(frame, dt, Clock, _position, State.Facing < 0 ? -1 : 1, [Stance(frame)], CharacterPlayback.BlendTime(frame.PropClip));
         var pose = Animator.Pose;
         // Falling starts with the clip's expression, then escalates with time in the air.
         var authored = pose.AttachmentState(PersonFace.Slot);
@@ -78,11 +79,12 @@ public sealed partial class HeroDirector
         var mask = UseUpperBody(State, profile.Kind) ? PersonSkeleton.UpperBody : null;
         var frame = Locomotion(profile.Weapon).WithAction(profile.Timing.Action, seconds, mask);
         frame = moves.EquipHand(frame, State.Weapons.Left);
-        var stance = EquipmentStance?.Invoke(State, frame);
         _finishing ??= new(moves.Skeleton);
-        _finishing.Sample(frame with { Planted = false }, 0, Clock, _position, contact.Facing < 0, [stance]);
+        _finishing.Sample(frame with { Planted = false }, 0, Clock, _position, contact.Facing < 0, [Stance(frame)]);
         return _finishing.Pose;
     }
+
+    private PoseOverlay? Stance(CharacterFrame frame) => State.IsAlive ? EquipmentStance?.Invoke(State, frame) : null;
 
     internal void PresentContact(CombatDamage damage, EntityId2D playerId) => _hitstop.Present(damage, playerId, Clock);
     internal void ResetContact()

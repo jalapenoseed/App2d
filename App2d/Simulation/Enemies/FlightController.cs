@@ -30,10 +30,12 @@ internal sealed class FlightController(EnemyFlight config)
             }
 
             var desired = target + new Vector2f(-facing * controller.Range * Scale * .75f, config.HoverHeight * Scale);
-            Ready = Vector2f.Distance(position, desired) < 20;
+            Ready = Vector2f.Distance(position, desired) < config.ReadyDistance * Scale;
             return Seek(desired - position, config.Speed * Scale, dt);
         }
         Ready = false;
+        // Not a swoop: it holds its place in the air for the action, as one that throws or shoots does.
+        if (action.Cue("commit") is null) return Vector2f.Zero;
         float Phase(string name) => action.Cue(name)!.Seconds;
         if (!_committed && at >= Phase("commit"))
         {

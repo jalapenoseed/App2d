@@ -23,7 +23,7 @@ public static partial class Roster
     {
         var skeleton = resources.Get<Skeleton2D>("person");
         var idle = resources.Get<SkeletonClip2D>("hero/idle");
-        var blade = new Strike(resources.Get<WeaponDefinition>("sword").Damage, Sword: true);
+        var combo = SwordCombo(new(resources.Get<WeaponDefinition>("sword").Damage, Sword: true));
         var thrust = EnemyClips.Thrust;
         var extended = CharacterPose.Sample(skeleton, thrust, thrust.Marker("recover")!.Value);
         var grip = extended.MountPoint(PersonSkeleton.RightGrip, default);
@@ -68,9 +68,7 @@ public static partial class Roster
             },
             Actions =
             [
-                new("attack", HeroClips.SwordSideCut) { Hits = [Hit("blade", HeroClips.SwordSideCut, "strike", "recover", 0, blade)], Cues = [Cue("swing", HeroClips.SwordSideCut, "strike", "swing")], Next = "follow-up", Recovery = HeroClips.SwordPutAway },
-                new("follow-up", HeroClips.SwordBackhand) { Hits = [Hit("blade", HeroClips.SwordBackhand, "strike", "recover", 1, blade)], Cues = [Cue("swing", HeroClips.SwordBackhand, "strike", "swing")], Next = "forehand", Recovery = HeroClips.SwordPutAwayBackhand },
-                new("forehand", HeroClips.SwordForehand) { Hits = [Hit("blade", HeroClips.SwordForehand, "strike", "recover", 2, blade)], Cues = [Cue("swing", HeroClips.SwordForehand, "strike", "swing")], Next = "follow-up", Recovery = HeroClips.SwordPutAway },
+                .. combo.Actions,
                 new(HeroCombat.SpearThrust, thrust) { Hits = [Hit("spear", thrust, "strike", "recover", 3, new(resources.Get<WeaponDefinition>("spear").Damage))], Cues = [Cue("swing", thrust, "strike", "swing")] },
                 new(HeroCombat.Overhead, EnemyClips.HammerSlam)
                 {
@@ -98,9 +96,7 @@ public static partial class Roster
             Movement = Rectangle2D.FromSize(.55f, 1.705f, new(0, .8525f)),
             Colliders =
             [
-                CharacterCollider.OnBody("attack-blade", ColliderUse.Attack, Rectangle2D.FromSize(1.274f, .667f), new(1.143f, .874f)),
-                CharacterCollider.OnBody("follow-up-blade", ColliderUse.Attack, Rectangle2D.FromSize(1.342f, .559f), new(.937f, .946f)),
-                CharacterCollider.OnBody("forehand-blade", ColliderUse.Attack, Rectangle2D.FromSize(1.524f, .667f), new(1.018f, .874f)),
+                .. combo.Colliders,
                 CharacterCollider.OnBody("thrust-spear", ColliderUse.Attack, Rectangle2D.FromSize(tip.X - grip.X, .26f), grip.Midpoint(tip)),
                 Fist(HeroClips.LeftPunch, PersonSkeleton.LeftGrip),
                 Fist(HeroClips.RightPunch, PersonSkeleton.RightGrip),

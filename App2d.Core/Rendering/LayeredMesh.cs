@@ -290,7 +290,12 @@ public sealed class LayeredMesh(int initialCapacity = 32768)
     /// A placed solid with one shade per face and ink on the silhouette and creases a camera looking down -Z sees. Coplanar
     /// triangulation never becomes ink. <paramref name="tint"/> multiplies after shading. A collapsed placement draws nothing.
     /// </summary>
-    public void Solid(IndexedMesh3D solid, Frame3D placement, Color4b? fill, Color4b? ink, float inkWidth, DirectionalLight3D light, Color4b? tint = null, Color4b? gradientEnd = null)
+    public void Solid(IndexedMesh3D solid, Frame3D placement, Color4b? fill, Color4b? ink, float inkWidth, DirectionalLight3D light,
+        Color4b? tint = null, Color4b? gradientEnd = null) =>
+        Solid(solid, placement, fill, ink, inkWidth, light, default, tint, gradientEnd);
+
+    internal void Solid(IndexedMesh3D solid, Frame3D placement, Color4b? fill, Color4b? ink, float inkWidth, DirectionalLight3D light,
+        ReadOnlySpan<Vector3f> localVertices, Color4b? tint = null, Color4b? gradientEnd = null)
     {
         if (!Orientation3D.TryGetHandedness(placement.XAxis, placement.YAxis, placement.ZAxis, out var handedness))
         {
@@ -301,7 +306,9 @@ public sealed class LayeredMesh(int initialCapacity = 32768)
         var topology = IndexedMeshTopology3D.Of(solid);
         var triangles = topology.Triangles;
         var vertices = Scratch(ref _placed, solid.Vertices.Count)[..solid.Vertices.Count];
-        for (var i = 0; i < vertices.Length; i++) vertices[i] = Ensure.Finite(placement.TransformPoint(solid.Vertices[i]));
+        Ensure.ThrowIf(!localVertices.IsEmpty && localVertices.Length != vertices.Length, "A deformed solid must preserve its vertex count.");
+        for (var i = 0; i < vertices.Length; i++)
+            vertices[i] = Ensure.Finite(placement.TransformPoint(localVertices.IsEmpty ? solid.Vertices[i] : localVertices[i]));
         var normals = Scratch(ref _normals, topology.FaceCount)[..topology.FaceCount];
         var faces = Scratch(ref _faces, topology.FaceCount)[..topology.FaceCount];
         topology.FaceNormals(vertices, handedness, normals, faces);
