@@ -44,24 +44,35 @@ public sealed class Collider2D
         set
         {
             value.Validate();
-            if (_pose == value)
-            {
-                return;
-            }
-
-            _pose = value;
-            _worldBoundsDirty = true;
-            if (!IsDetached)
-            {
-                System.OnChanged(this);
-            }
+            SetPose(value);
         }
     }
 
     public Vector2f Position
     {
         get => _pose.Translation;
-        set => Pose = _pose.WithTranslation(value);
+        set
+        {
+            var translation = value;
+            Ensure.Finite(translation);
+            _pose.ValidateInvariant();
+            SetPose(_pose.WithTranslationUnchecked(translation));
+        }
+    }
+
+    private void SetPose(Similarity2D pose)
+    {
+        if (_pose == pose)
+        {
+            return;
+        }
+
+        _pose = pose;
+        _worldBoundsDirty = true;
+        if (!IsDetached)
+        {
+            System.OnChanged(this);
+        }
     }
 
     /// <summary>Rotation in radians.</summary>
@@ -94,7 +105,8 @@ public sealed class Collider2D
                 return _worldBounds;
             }
 
-            _worldBounds = ShapeBounds2D.CalculateTransformed(Shape, _pose, LocalBounds);
+            _pose.ValidateInvariant();
+            _worldBounds = ShapeBounds2D.CalculateTransformedCore(Shape, _pose, LocalBounds);
             _worldBoundsDirty = false;
             return _worldBounds;
         }

@@ -41,6 +41,12 @@ public static class ShapeBounds2D
     {
         Ensure.NotNull(shape);
         pose.Validate();
+        return CalculateTransformedCore(shape, pose, localBounds);
+    }
+
+    /// <summary>Calculates bounds for a stored shape and a pose whose invariants have been established.</summary>
+    internal static Rect2f CalculateTransformedCore(Shape2D shape, Similarity2D pose, Rect2f? localBounds)
+    {
         var xAxis = pose.XAxis.ToVector2d();
         var yAxis = pose.YAxis.ToVector2d();
         var translation = pose.Translation.ToVector2d();

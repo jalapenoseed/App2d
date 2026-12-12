@@ -129,7 +129,7 @@ public static class Ui
 
     private static bool Splitter(string id, ref float size, Vector2f extent, float min, float max, float direction, bool vertical)
     {
-        ImGui.InvisibleButton(id, Vector2.Max(extent.ToVector2(), Vector2.One));
+        ImGui.InvisibleButton(id, Vector2f.Max(extent, Vector2f.One).ToVector2());
         var active = ImGui.IsItemActive();
         if (active || ImGui.IsItemHovered())
         {

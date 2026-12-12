@@ -6,6 +6,10 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(App2dValidateInternals)' == 'true'">
+    <DefineConstants>$(DefineConstants);APP2D_VALIDATE_INTERNALS</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <AssemblyMetadata Include="App2dRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/..'))" />
     <PackageReference Include="MonoGame.Framework.WindowsDX" Version="3.8.6" />

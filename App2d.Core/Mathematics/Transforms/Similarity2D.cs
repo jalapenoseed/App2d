@@ -1,4 +1,5 @@
 using App2d.Core.Validation;
+using System.Diagnostics;
 using System.Numerics;
 
 namespace App2d.Core.Mathematics.Transforms;
@@ -60,6 +61,9 @@ public readonly record struct Similarity2D : ITransform<Vector2f>
         Ensure.Finite(YAxis);
         Ensure.Finite(Translation);
     }
+
+    [Conditional("DEBUG"), Conditional("APP2D_VALIDATE_INTERNALS")]
+    internal void ValidateInvariant() => Validate();
 
     /// <summary>Uniformly scales about a fixed point. A negative amount also makes a half-turn.</summary>
     public static Similarity2D FromScale(float amount, Vector2f centerOfScaling = default)
@@ -150,8 +154,11 @@ public readonly record struct Similarity2D : ITransform<Vector2f>
     {
         Ensure.Finite(translation);
         Validate();
-        return new Similarity2D(XAxis, YAxis, translation, Scale);
+        return WithTranslationUnchecked(translation);
     }
+
+    /// <summary>Replaces the translation of an already valid pose with an already checked finite value.</summary>
+    internal Similarity2D WithTranslationUnchecked(Vector2f translation) => new(XAxis, YAxis, translation, Scale);
 
     /// <summary>The same translation, mirror and scale turned to a new counter-clockwise angle in radians.</summary>
     public Similarity2D WithRotation(float angleRadians)

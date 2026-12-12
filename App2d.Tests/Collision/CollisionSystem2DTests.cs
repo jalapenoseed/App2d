@@ -103,6 +103,27 @@ public sealed class CollisionSystem2DTests
     }
 
     [Fact]
+    public void PositionUpdatesPreserveThePoseBasisAndRejectNonFiniteTranslations()
+    {
+        var system = new CollisionSystem2D();
+        var pose = Similarity2D.FromAxis(new(2f, 3f), new(3f, 4f), mirror: true, scale: 2f);
+        var collider = system.AddCollider(Circle2D.Create(1f), pose, ColliderMobility2D.Dynamic);
+        var oldBounds = collider.WorldBounds;
+        var position = new Vector2f(12f, -7f);
+
+        collider.Position = position;
+
+        Assert.Equal(pose.WithTranslation(position), collider.Pose);
+        Assert.NotEqual(oldBounds, collider.WorldBounds);
+        var movedBounds = collider.WorldBounds;
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => { collider.Position = new(float.NaN, 0f); });
+        Assert.Throws<ArgumentOutOfRangeException>(() => { collider.Position = new(0f, float.PositiveInfinity); });
+        Assert.Equal(position, collider.Position);
+        Assert.Equal(movedBounds, collider.WorldBounds);
+    }
+
+    [Fact]
     public void StaticTransformChangesRefreshTheStaticIndex()
     {
         var system = new CollisionSystem2D(new GridBroadPhase2D<Collider2D>(32f), new GridBroadPhase2D<Collider2D>(32f));

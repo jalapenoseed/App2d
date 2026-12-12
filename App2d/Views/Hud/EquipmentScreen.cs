@@ -36,7 +36,7 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
     private double _nextMoveTime;
     private bool _dragging;
     private double _clock;
-    private Vector2 _origin;
+    private Vector2f _origin;
     private float _scale;
     private string? _message;
 
@@ -177,14 +177,14 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
             _message = null;
         }
         _scale = MathF.Min(Ui.Scale, MathF.Min((io.DisplaySize.X - 32) / 1080, (io.DisplaySize.Y - 32) / 700));
-        var size = new Vector2(1080, 700) * _scale;
-        _origin = (io.DisplaySize - size) / 2;
+        var size = new Vector2f(1080, 700) * _scale;
+        _origin = (new Vector2f(io.DisplaySize) - size) / 2;
         _clock += time.DeltaSeconds;
         PrepareImages(device, gui);
 
         ImGui.GetBackgroundDrawList().AddRectFilled(Vector2.Zero, io.DisplaySize, new Color4b(4, 8, 15, 195).PackedValue);
-        ImGui.SetNextWindowPos(_origin, ImGuiCond.Always);
-        ImGui.SetNextWindowSize(size, ImGuiCond.Always);
+        ImGui.SetNextWindowPos(_origin.ToVector2(), ImGuiCond.Always);
+        ImGui.SetNextWindowSize(size.ToVector2(), ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 14 * _scale);
         ImGui.PushStyleColor(ImGuiCol.WindowBg, Panel.PackedValue);
@@ -198,24 +198,24 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
         ImGui.Begin("Equipment###PaperDoll", flags);
         var draw = ImGui.GetWindowDrawList();
         Text(draw, At(28, 19), "Equipment", 30, Color4b.White);
-        ImGui.SetCursorScreenPos(At(937, 27));
+        ImGui.SetCursorScreenPos(At(937, 27).ToVector2());
         var closeLabel = _usingGamepad ? "Close [View]###equipment-close" : "Close [F7]###equipment-close";
         if (ImGui.Button(closeLabel, new Vector2(112, 32) * _scale))
         {
             Toggle();
             shortcut = true;
         }
-        draw.AddLine(At(24, 83), At(1056, 83), Border.PackedValue);
-        draw.AddRectFilled(At(24, 99), At(528, 624), Stage.PackedValue, 10 * _scale);
-        draw.AddImage(_previewId, At(142, 151), At(410, 551));
-        draw.AddLine(At(170, 548), At(383, 548), Border.PackedValue, _scale);
+        draw.AddLine(At(24, 83).ToVector2(), At(1056, 83).ToVector2(), Border.PackedValue);
+        draw.AddRectFilled(At(24, 99).ToVector2(), At(528, 624).ToVector2(), Stage.PackedValue, 10 * _scale);
+        draw.AddImage(_previewId, At(142, 151).ToVector2(), At(410, 551).ToVector2());
+        draw.AddLine(At(170, 548).ToVector2(), At(383, 548).ToVector2(), Border.PackedValue, _scale);
 
         Text(draw, At(570, 111), "Inventory", 23, Color4b.White);
         _hovered = null;
         foreach (var cell in Cells) DrawCell(draw, cell);
 
         FinishDrag();
-        draw.AddLine(At(24, 634), At(1056, 634), Border.PackedValue);
+        draw.AddLine(At(24, 634).ToVector2(), At(1056, 634).ToVector2(), Border.PackedValue);
         var status = _message ?? "Drag gear to a slot or double-click to equip. Right-click to unequip.";
         if (_usingGamepad && _message is null)
         {
@@ -234,16 +234,16 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
         return shortcut;
     }
 
-    private Vector2 At(float x, float y) => _origin + new Vector2(x, y) * _scale;
-    private void Text(ImDrawListPtr draw, Vector2 position, string text, float size, Color4b color) =>
-        draw.AddText(ImGui.GetFont(), size * _scale, position, color.PackedValue, text);
+    private Vector2f At(float x, float y) => _origin + new Vector2f(x, y) * _scale;
+    private void Text(ImDrawListPtr draw, Vector2f position, string text, float size, Color4b color) =>
+        draw.AddText(ImGui.GetFont(), size * _scale, position.ToVector2(), color.PackedValue, text);
     private WardrobeItem? Item(Cell cell) => cell.Slot is { } slot ? wardrobe.Equipped(slot) : wardrobe.Inventory[cell.Index];
 
     private void DrawCell(ImDrawListPtr draw, Cell cell)
     {
         var min = At(cell.X, cell.Y);
         var width = cell.Slot is null ? 66 : 46;
-        var size = new Vector2(width) * _scale;
+        var size = new Vector2f(width) * _scale;
         var max = min + size;
         var item = Item(cell);
         var mouse = ImGui.GetIO().MousePos;
@@ -258,25 +258,30 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
         var carrying = _dragging ? _pressed : _pickedUp;
         if (carrying is { } source && Item(source) is { } dragged && cell.Slot is { } targetSlot)
             edge = dragged.Fits(targetSlot) ? Accent : WrongSlot;
-        draw.AddRectFilled(min, max, CellFill.PackedValue, 7 * _scale);
-        draw.AddRect(min, max, edge.PackedValue, 7 * _scale, ImDrawFlags.None, (hovered || _dragging ? 2 : 1) * _scale);
+        var screenMin = min.ToVector2();
+        var screenMax = max.ToVector2();
+        draw.AddRectFilled(screenMin, screenMax, CellFill.PackedValue, 7 * _scale);
+        draw.AddRect(screenMin, screenMax, edge.PackedValue, 7 * _scale, ImDrawFlags.None, (hovered || _dragging ? 2 : 1) * _scale);
         if (_usingGamepad && _focus == cell)
-            draw.AddRect(min - new Vector2(2 * _scale), max + new Vector2(2 * _scale), Gold.PackedValue, 8 * _scale, ImDrawFlags.None, 3 * _scale);
+        {
+            var margin = new Vector2f(2 * _scale);
+            draw.AddRect((min - margin).ToVector2(), (max + margin).ToVector2(), Gold.PackedValue, 8 * _scale, ImDrawFlags.None, 3 * _scale);
+        }
         if (item is not null)
         {
-            var pad = new Vector2(7) * _scale;
-            draw.AddImage(_icons[item.Id].Id, min + pad, max - pad, Vector2.Zero, Vector2.One,
+            var pad = new Vector2f(7) * _scale;
+            draw.AddImage(_icons[item.Id].Id, (min + pad).ToVector2(), (max - pad).ToVector2(), Vector2.Zero, Vector2.One,
                 new Color4b(255, 255, 255, carrying == cell ? 85 : 255).PackedValue);
         }
         else if (cell.Slot is not null)
         {
             var empty = cell.Slot is WardrobeSlot.LeftWeapon or WardrobeSlot.RightWeapon ? "Punch" : "Empty";
-            Text(draw, min + new Vector2(7, (width - 14) / 2) * _scale, empty, 14, Muted);
+            Text(draw, min + new Vector2f(7, (width - 14) / 2) * _scale, empty, 14, Muted);
         }
-        if (cell.Label is { } label) Text(draw, min - new Vector2(0, 18) * _scale, label, 13, Gold);
+        if (cell.Label is { } label) Text(draw, min - new Vector2f(0, 18) * _scale, label, 13, Gold);
 
-        ImGui.SetCursorScreenPos(min);
-        ImGui.InvisibleButton(cell.Slot is { } slot ? $"equipped-{slot}" : $"inventory-{cell.Index}", size);
+        ImGui.SetCursorScreenPos(screenMin);
+        ImGui.InvisibleButton(cell.Slot is { } slot ? $"equipped-{slot}" : $"inventory-{cell.Index}", size.ToVector2());
         if (hovered && item is not null && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) _pressed = cell;
         if (hovered && item is not null && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
         {
@@ -305,9 +310,9 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
 
             if (Item(pressed) is { } item)
             {
-                var mouse = ImGui.GetIO().MousePos;
-                var size = new Vector2(64) * _scale;
-                ImGui.GetForegroundDrawList().AddImage(_icons[item.Id].Id, mouse - size / 2, mouse + size / 2);
+                var mouse = new Vector2f(ImGui.GetIO().MousePos);
+                var halfSize = new Vector2f(64) * _scale / 2;
+                ImGui.GetForegroundDrawList().AddImage(_icons[item.Id].Id, (mouse - halfSize).ToVector2(), (mouse + halfSize).ToVector2());
                 if (ImGui.IsMouseReleased(ImGuiMouseButton.Left) && _hovered is { } target && target != pressed)
                 {
                     Transfer(pressed, target);
