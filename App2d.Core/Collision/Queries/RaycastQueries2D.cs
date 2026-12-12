@@ -76,7 +76,7 @@ public static class RaycastQueries2D
     private static Collider2D? SelectCollider(Collider2D collider, RayQueryFilter2D<Collider2D>? filter) =>
         filter is null || filter(collider) ? Ensure.RequireNotNull(collider) : null;
 
-    private static void InsertSorted<T>(
+    internal static void InsertSorted<T>(
         Span<RaycastHit2D<T>> hits,
         ref int hitCount,
         RaycastHit2D<T> candidate)

@@ -101,7 +101,7 @@ public static class Intersection2D
 
                 var a = Projection2D.Polygon(first, axis, firstOffset);
                 var b = Projection2D.Polygon(second, axis, secondOffset);
-                if (a.Max < b.Min || b.Max < a.Min)
+                if (!a.Overlaps(b))
                 {
                     return true;
                 }
@@ -129,8 +129,9 @@ public static class Intersection2D
             return false;
         }
 
-        var expandedMin = rectangle.Min - new Vector2f(radius).ToVector2f();
-        var expandedMax = rectangle.Max + new Vector2f(radius).ToVector2f();
+        var margin = new Vector2f(radius);
+        var expandedMin = rectangle.Min - margin;
+        var expandedMax = rectangle.Max + margin;
         if (Containment2D.Rectangle(start, expandedMin, expandedMax))
         {
             var normal = NearestBoundaryNormal(start, expandedMin, expandedMax);

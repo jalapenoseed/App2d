@@ -57,16 +57,7 @@ public static class MeshGenerators3D
         var vertices = new List<Vector3f>(n * 2);
         foreach (var p in points) vertices.Add(new(p, -half));
         foreach (var p in points) vertices.Add(new(p, half));
-        var indices = new List<int>();
-        foreach (var (a, b, c) in MeshTopology.Triangles(triangles.Indices))
-        {
-            indices.AddRange([a, c, b, n + a, n + b, n + c]);
-        }
-        foreach (var (i, j) in MeshTopology.Edges(n))
-        {
-            indices.AddRange([i, j, n + j, i, n + j, n + i]);
-        }
-        return IndexedMesh3D.Create(vertices, indices);
+        return IndexedMesh3D.Create(vertices, ExtrusionIndices(triangles.Indices, n));
     }
 
     /// <summary>
@@ -83,16 +74,21 @@ public static class MeshGenerators3D
         var vertices = new List<Vector3f>(n * 2);
         vertices.AddRange(points.Select(p => p with { Z = p.Z - thickness / 2 }));
         vertices.AddRange(points.Select(p => p with { Z = p.Z + thickness / 2 }));
+        return IndexedMesh3D.Create(vertices, ExtrusionIndices(triangles.Indices, n));
+    }
+
+    private static List<int> ExtrusionIndices(ReadOnlySpan<int> capIndices, int ringSize)
+    {
         var indices = new List<int>();
-        foreach (var (a, b, c) in MeshTopology.Triangles(triangles.Indices))
+        foreach (var (a, b, c) in MeshTopology.Triangles(capIndices))
         {
-            indices.AddRange([a, c, b, n + a, n + b, n + c]);
+            indices.AddRange([a, c, b, ringSize + a, ringSize + b, ringSize + c]);
         }
-        foreach (var (i, j) in MeshTopology.Edges(n))
+        foreach (var (i, j) in MeshTopology.Edges(ringSize))
         {
-            indices.AddRange([i, j, n + j, i, n + j, n + i]);
+            indices.AddRange([i, j, ringSize + j, i, ringSize + j, ringSize + i]);
         }
-        return IndexedMesh3D.Create(vertices, indices);
+        return indices;
     }
 
     /// <summary>The 2D outline in counter-clockwise order.</summary>

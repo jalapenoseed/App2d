@@ -2,6 +2,7 @@ using App2d.Core.Geometry.Distance;
 using App2d.Core.Geometry.Intersection;
 using App2d.Core.Geometry.Shapes;
 using App2d.Core.Mathematics.Transforms;
+using App2d.Tests.Geometry;
 
 namespace App2d.Tests.Collision;
 
@@ -16,15 +17,7 @@ public sealed class ShapeIntersectionTests
                 grid.Add(Circle2D.Create(.2f, new(x * .7f - 2.5f, y * .7f - 1.4f)));
         Shape2D[] shapes =
         [
-            Circle2D.Create(1.3f, new(.2f, -.1f)),
-            Ellipse2D.Create(new(1.6f, .7f), new(.1f, -.2f)),
-            Capsule2.Create(new(-1.5f, -.2f), new(1, .4f), .6f),
-            AxisAlignedRectangle2D.Create(2, 1),
-            Rectangle2D.FromSize(2, 3),
-            RoundedRectangle2D.Create(2, 1.5f, .3f),
-            Triangle2D.Create(new(-1, -1), new(2, -1), new(.5f, 2)),
-            ConvexPolygon2D.Create([new(-1, -1), new(2, -1), new(1.5f, 1), new(.5f, 2)]),
-            SimplePolygon2D.Create([new(-2, -2), new(2, -2), new(2, 2), new(1, 2), new(1, -1), new(-1, -1), new(-1, 2), new(-2, 2)]),
+            .. ShapeQueryFixtures.CreateFiniteShapes(),
             CompositeShape2D.Create([Circle2D.Create(.5f, new(-1.5f, 0)), Rectangle2D.FromSize(1, 1), Circle2D.Create(.5f, new(1.5f, 0))]),
             CompositeShape2D.Create(grid),
             HalfSpace2D.Create(Vector2f.UnitY, .3f),

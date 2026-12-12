@@ -9,7 +9,9 @@ namespace App2d.Core.Physics.Constraints;
 /// </summary>
 public sealed class WheelJoint2D : AnchoredJoint2D, IPhysicsConstraint2D
 {
-    private float _frequencyHertz = 6f, _dampingRatio = 0.7f, _restTranslation;
+    private float _frequencyHertz = 6f;
+    private float _dampingRatio = 0.7f;
+    private float _restTranslation;
     private JointAxis2D _axial, _lateral;
     private SpringCoefficients2D _spring;
     private float _translation, _springImpulse, _lowerImpulse, _upperImpulse;
