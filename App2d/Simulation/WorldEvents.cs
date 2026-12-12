@@ -30,6 +30,7 @@ public enum AttackKind
 
 /// <summary>Something the player's sword, bow, throw or spells did.</summary>
 public abstract record WeaponEvent(Vector2f Position) : WorldEvent;
+public sealed record PlayerActionSound(Vector2f Position, string Sound) : WeaponEvent(Position);
 public sealed record ChargeStarted(Vector2f Position) : WeaponEvent(Position);
 public sealed record ChargeCancelled(Vector2f Position, float Progress) : WeaponEvent(Position);
 public sealed record ArrowShot(Vector2f Position) : WeaponEvent(Position);

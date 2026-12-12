@@ -1,7 +1,7 @@
 using App2d.Core;
 using App2d.Core.Characters;
 using App2d.Core.Collision;
-using System.Collections.Immutable;
+using App2d.Animation;
 
 namespace App2d.Simulation.Combat;
 
@@ -42,25 +42,21 @@ internal sealed class AttackExecution(CollisionSystem2D system, EntityId2D owner
         Active.Clear();
     }
 
-    public void Sync(ImmutableArray<CharacterCollider> definitions, List<HitWindow> hits, int sequence,
-        Vector2f from, CharacterPose pose, float scale, bool? bodyMirror = null, Vector2f direction = default)
+    public void Place(in ActionClock step, HitWindow hit, Vector2f from, CharacterPose pose, float scale,
+        bool? bodyMirror = null, Vector2f direction = default)
     {
-        Disable();
-        foreach (var hit in hits)
-        {
-            var definition = definitions[hit.Collider];
-            var sensor = Acquire(definition);
-            var attack = sensor.Attack;
-            attack.Sequence = sequence;
-            attack.Group = hit.Group;
-            attack.Damage = hit.Strike.Damage;
-            attack.Sound = hit.Strike.Sound;
-            attack.Impact = hit.Strike.Sword ? ImpactKind.Sword : ImpactKind.Generic;
-            attack.From = from;
-            attack.Direction = direction;
-            sensor.Collider.Pose = definition.Place(pose, scale, bodyMirror);
-            sensor.Collider.IsEnabled = true;
-            Active.Add(sensor);
-        }
+        var definition = step.Resolved.Colliders[hit.Collider];
+        var sensor = Acquire(definition);
+        var attack = sensor.Attack;
+        attack.Sequence = step.Sequence;
+        attack.Group = hit.Group;
+        attack.Damage = hit.Strike.Damage;
+        attack.Sound = hit.Strike.Sound;
+        attack.Impact = hit.Strike.Sword ? ImpactKind.Sword : ImpactKind.Generic;
+        attack.From = from;
+        attack.Direction = direction;
+        sensor.Collider.Pose = definition.Place(pose, scale, bodyMirror);
+        sensor.Collider.IsEnabled = true;
+        Active.Add(sensor);
     }
 }

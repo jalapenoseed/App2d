@@ -127,6 +127,10 @@ internal readonly record struct ActionTiming
         Speed == 1 ? window : new(Seconds(window.Start), Seconds(window.Finish));
 }
 
+/// <summary>The action as performed, including any equipment changes. Collider indices in
+/// its windows refer to this set for the entire play, even when the next action is queued.</summary>
+internal readonly record struct ResolvedAction(ActionTiming Timing, ImmutableArray<CharacterCollider> Colliders);
+
 /// <summary>Something that happens at a moment of an action: a sound, a shot leaving the hand, a guard opening.</summary>
 public sealed record ActionCue(string Name, float Seconds, string? Sound = null);
 
@@ -203,6 +207,17 @@ public sealed class Combatant : Character
     /// <summary>The shape it moves through the world as: feet at the origin.</summary>
     public required ConvexShape2D Movement { get; init; }
     public ImmutableArray<CharacterCollider> Colliders { get; init; } = [];
+
+    internal ResolvedAction Resolve(CharacterAction action, float speed = 1)
+    {
+        foreach (var hit in action.Hits)
+        {
+            hit.Window.Validate(action.Clip.Duration);
+            if ((uint)hit.Collider >= Colliders.Length || Colliders[hit.Collider].Use != ColliderUse.Attack)
+                throw new InvalidDataException($"'{Name}' action '{action.Name}' needs an attack collider at {hit.Collider}.");
+        }
+        return new(new(action, speed), Colliders);
+    }
 
     public CharacterAction? Action(string name)
     {

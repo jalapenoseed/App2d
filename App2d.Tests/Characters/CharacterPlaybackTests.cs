@@ -177,6 +177,7 @@ public sealed class CharacterPlaybackTests
         };
         void Present() => director.Step(state with { Action = player.CaptureActionState() }, default, 0);
 
+        director.Animator.FollowAction(hero.Action(HeroCombat.EnergyBlast)!, .5, null);
         Assert.True(player.TryStart(swing, 1));
         Present();
         Assert.Equal(1, director.Animator.ActionSequence);
@@ -186,6 +187,32 @@ public sealed class CharacterPlaybackTests
         Present();
         Assert.Equal(2, director.Animator.ActionSequence);
         Assert.Equal(0, director.Animator.ActionTime);
+    }
+
+    [Fact]
+    public void AiAndPlayerCanRunTheSameEquippedActionAtWeaponSpeed()
+    {
+        var hero = Roster.Hero;
+        var swing = new HeroCombat(hero, new(22, 56)).Profile(null, WeaponId.Falchion, WeaponHand.Right);
+        var ai = new CharacterAnimator(hero);
+        var player = new AttackPlayback();
+        var events = new List<CharacterEvent>();
+        var hits = new List<HitWindow>();
+        ai.Start(swing.Resolved);
+        player.TryStart(swing, 1);
+        var strike = swing.Timing.Seconds(swing.Timing.Action.Hits[0].Start);
+        foreach (var dt in new[] { strike, 0, swing.Timing.Duration })
+        {
+            events.Clear();
+            ai.Step(dt, default, 1, CharacterAnimator.Idle, 0, false, events);
+            player.Update(dt);
+            ai.ActiveHits(hits);
+            Assert.Equal(player.OpenHits, hits);
+            Assert.Equal(player.Events, events.Where(e => e.Action is not null));
+            Assert.Equal(player.AttackId, ai.ActionSequence);
+            Assert.Equal(!player.IsInProgress, ai.ActionComplete);
+        }
+        Assert.Equal(swing.Resolved.Colliders, ai.ActionStep.Resolved.Colliders);
     }
 
     [Fact]
@@ -210,7 +237,9 @@ public sealed class CharacterPlaybackTests
         Assert.Same(swing.Timing.Action, director.Animator.Action);
         Assert.Equal(swing.Timing.Action.Hits[0].Start / 2, director.Animator.PreviousActionTime, 6);
         Assert.Equal(swing.Timing.Action.Hits[0].Start, director.Animator.ActionTime, 6);
-        Assert.Same(swing.Timing.Action.Hits[0], Assert.Single(director.Animator.ActiveHits()));
+        var hits = new List<HitWindow>();
+        director.Animator.ActiveHits(hits);
+        Assert.Same(swing.Timing.Action.Hits[0], Assert.Single(hits));
     }
 
     [Fact]
@@ -218,7 +247,7 @@ public sealed class CharacterPlaybackTests
     {
         var hero = Roster.Hero;
         var action = hero.Action(HeroCombat.Shoot)!;
-        var toss = new ThrowProfile(new(action, 1), WeaponId.Bow, action.RequireCue(CharacterAnimator.Launch), default);
+        var toss = new ThrowProfile(hero.Resolve(action), WeaponId.Bow, action.RequireCue(CharacterAnimator.Launch), default);
         var player = new AttackPlayback();
         var ai = new CharacterAnimator(hero);
         var events = new List<CharacterEvent>();

@@ -233,12 +233,14 @@ public sealed class CombatTests
         Action stop;
         if (player)
         {
+            var sampled = new List<float>();
             var melee = new PlayerMelee(arena.Collision, owner.Body, side, _ => { }, _ => { }, _ => { },
-                _ => false, new(character, new(1, 1)), (_, _) => { });
+                _ => false, new(character, new(1, 1)), (_, _) => { }, (_, hit) => { sampled.Add(hit.Start); return pose; });
             melee.Use(WeaponId.Sword, WeaponHand.Left, 1, false);
             melee.Use(WeaponId.Sword, WeaponHand.Left, -1, false);
             melee.UpdateAfterPhysics(.5f, 1);
-            melee.SyncHitboxes(pose);
+            melee.SyncHitboxes();
+            Assert.Equal([.1f, .1f, .3f], sampled);
             var sensors = new List<Collider2D>();
             melee.AppendActiveHitboxes(sensors);
             Assert.Equal(3, sensors.Count);
@@ -255,7 +257,7 @@ public sealed class CombatTests
             var open = new List<HitWindow>();
             animator.ActiveHits(open);
             var colliders = new CharacterColliders(character, arena.Collision, owner.Id);
-            colliders.Sync(pose, open, animator.ActionSequence, default, true);
+            colliders.Sync(pose, open, animator.ActionStep, default, true);
             stop = () => colliders.SetActive(false);
         }
 

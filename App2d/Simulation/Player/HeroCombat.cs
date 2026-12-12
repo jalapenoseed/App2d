@@ -1,13 +1,10 @@
 using App2d.Core.Characters;
 using App2d.Cast.Skeletons;
-using App2d.Core.Geometry.Bounds;
 using App2d.Core.Geometry.Primitives;
 using App2d.Core.Geometry.Primitives.Operations;
 using App2d.Core.Geometry.Shapes;
-using App2d.Core.Geometry.Transforms;
 using App2d.Core.Kinematics;
 using App2d.Core.Mathematics.Transforms;
-using App2d.Simulation.Combat;
 
 namespace App2d.Simulation.Player;
 
@@ -46,13 +43,6 @@ public sealed class HeroCombat
     /// <summary>The swing with a name, or the first swing of the chain.</summary>
     public CharacterAction Swing(string? name) => Character.Action(name ?? Attack) ?? throw new InvalidDataException($"'{Character.Name}' has no '{name ?? Attack}' action.");
 
-    /// <summary>The authored shape at world size, before equipment adjustments or pose placement.</summary>
-    public Shape2D Shape(string? swing = null) => Character.Colliders[Swing(swing).Hits[0].Collider].Shape.Scale(WorldUnitsPerModelUnit);
-    public int Damage(string? swing = null) => Swing(swing).Hits[0].Strike.Damage;
-    /// <summary>The group a swing's contacts are counted once in.</summary>
-    public string HitGroup(string? swing = null) => Swing(swing).Hits[0].Group;
-    public ImpactKind Impact(string? swing = null) => Swing(swing).Hits[0].Strike.Sword ? ImpactKind.Sword : ImpactKind.Generic;
-
     /// <summary>Bind the action and its hit windows to this hand's equipment once per loadout choice.</summary>
     internal MeleeAttackProfile Profile(string? name, WeaponId weapon = default, WeaponHand hand = WeaponHand.Left)
     {
@@ -69,62 +59,14 @@ public sealed class HeroCombat
             var probe = CharacterCollider.OnBody(DownAttack, ColliderUse.Attack,
                 AxisAlignedRectangle2D.FromSize(64 / WorldUnitsPerModelUnit, 48 / WorldUnitsPerModelUnit),
                 new(0, (_halfHeight - 32) / WorldUnitsPerModelUnit));
-            return _profiles[key] = new(new(down, 1), weapon, AttackKind.Downward, 0, [probe]);
+            var bounce = new ResolvedAction(new(down, 1), [probe]);
+            return _profiles[key] = new(bounce, weapon, AttackKind.Downward, 0);
         }
 
-        var colliders = Character.Colliders;
-        if (swing.Hits.IsDefaultOrEmpty)
-            throw new InvalidDataException($"'{Character.Name}' action '{swing.Name}' needs at least one hit.");
-        foreach (var hit in swing.Hits)
-        {
-            hit.Window.Validate(swing.Clip.Duration);
-            if ((uint)hit.Collider >= colliders.Length || colliders[hit.Collider].Use != ColliderUse.Attack)
-                throw new InvalidDataException($"'{Character.Name}' action '{swing.Name}' needs an attack collider at {hit.Collider}.");
-        }
-
-        // Equipment sets reach on the first collider and damage on its group. Other groups keep their strikes.
-        var primary = swing.Hits[0].Collider;
-        var collider = EquipCollider(colliders[primary], item, hand);
-        if (!ReferenceEquals(collider, colliders[primary])) colliders = colliders.SetItem(primary, collider);
-        var group = swing.Hits[0].Group;
-        if (swing.Hits.Any(hit => hit.Group == group && hit.Strike.Damage != item.Damage))
-        {
-            swing = swing with
-            {
-                Hits = [.. swing.Hits.Select(hit => hit.Group == group
-                    ? hit with { Strike = hit.Strike with { Damage = item.Damage } }
-                    : hit)]
-            };
-        }
-        var timing = new ActionTiming(swing, item.Speed);
+        var grip = hand == WeaponHand.Left ? PersonSkeleton.LeftGrip : PersonSkeleton.RightGrip;
+        var resolved = item.ResolveMelee(Character, swing, grip);
         var kind = item.Style == SwingStyle.Punch ? AttackKind.Punch : AttackKind.Melee;
-        return _profiles[key] = new(timing, weapon, kind, timing.Duration, colliders);
-    }
-
-    private static CharacterCollider EquipCollider(CharacterCollider collider, WeaponDefinition item, WeaponHand hand)
-    {
-        var extraReach = item.Style switch
-        {
-            SwingStyle.Slash => item.Tip.X - PersonWardrobe.SwordTip.X,
-            SwingStyle.Thrust => item.Tip.X - PersonWardrobe.SpearTip.X,
-            SwingStyle.Overhead => item.Tip.X - PersonWardrobe.HammerTip.X,
-            _ => 0f
-        };
-        if (extraReach != 0f)
-        {
-            var size = ShapeBounds2D.Calculate(collider.Shape).Size;
-            return collider with
-            {
-                Shape = AxisAlignedRectangle2D.FromSize(size.X + extraReach, size.Y),
-                Offset = collider.Offset + new Vector2f(extraReach * .5f, 0)
-            };
-        }
-        if (item.Shield?.Bash is { } bash)
-        {
-            var grip = hand == WeaponHand.Left ? PersonSkeleton.LeftGrip : PersonSkeleton.RightGrip;
-            return CharacterCollider.OnMount(bash, grip);
-        }
-        return collider;
+        return _profiles[key] = new(resolved, weapon, kind, resolved.Timing.Duration);
     }
 
     /// <summary>
@@ -152,8 +94,8 @@ public sealed class HeroCombat
         var action = Swing(Throw);
         var item = WeaponCatalog.Get(weapon);
         var held = item.Part is { } part ? part.LaunchPoint ?? part.Bounds().Center : default;
-        var timing = new ActionTiming(action, item.Speed);
-        return _throws[weapon] = new(timing, weapon, action.RequireCue(Launch), LaunchPointOf(Throw, PersonSkeleton.RightGrip, held));
+        var resolved = Character.Resolve(action, item.Speed);
+        return _throws[weapon] = new(resolved, weapon, action.RequireCue(Launch), LaunchPointOf(Throw, PersonSkeleton.RightGrip, held));
     }
 
     /// <summary>A point on what a hand holds, at the moment an action launches.</summary>

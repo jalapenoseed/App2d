@@ -1,3 +1,4 @@
+using App2d.Animation;
 using App2d.Core;
 using App2d.Core.Characters;
 using App2d.Core.Collision;
@@ -77,14 +78,15 @@ public sealed class CharacterColliders
     /// Places every collider from the pose and sets which are on for this step: an attack collider while one of the action's
     /// hits is open on it, carrying that hit; the guard by <paramref name="guardUp"/>; the rest by the character being alive.
     /// </summary>
-    /// <param name="sequence">Which play of the action the open hits belong to.</param>
+    /// <param name="step">The play of the action the open hits belong to.</param>
     /// <param name="from">Where the character's blows come from, for a guard deciding whether it faces them.</param>
-    public void Sync(CharacterPose pose, List<HitWindow>? activeHits, int sequence, Vector2f from, bool alive, bool guardUp = true)
+    internal void Sync(CharacterPose pose, List<HitWindow>? activeHits, in ActionClock step, Vector2f from, bool alive, bool guardUp = true)
     {
-        if (_active && alive && activeHits is { Count: > 0 })
-            _attacks.Sync(Character.Colliders, activeHits, sequence, from, pose, Scale);
-        else
-            _attacks.Disable();
+        _attacks.Disable();
+        if (_active && alive && activeHits is not null)
+        {
+            foreach (var hit in activeHits) _attacks.Place(step, hit, from, pose, Scale);
+        }
 
         foreach (var placed in _all)
         {

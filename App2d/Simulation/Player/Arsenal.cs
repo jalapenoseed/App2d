@@ -45,7 +45,7 @@ public sealed partial class Arsenal
         _melee = new PlayerMelee(collision, ownerBody, ownerFaction,
             duration => { Director.ResetContact(); MeleeAttackStarted?.Invoke(duration); }, Publish,
             duration => { Director.ResetContact(); DownAttackStarted?.Invoke(duration); }, overlapsSpikes,
-            hero, Throw);
+            hero, Throw, Director.PoseForHit);
         // Arrows and what is thrown fly together; each launch says what it is.
         _shots = new(ids, collision, ownerBody.EntityId, worldLayer, hero.WorldUnitsPerModelUnit,
             (position, pointed) => Publish(new ShotLanded(position, pointed)));
@@ -188,11 +188,11 @@ public sealed partial class Arsenal
         _bow.SetInput(held, canShoot && _cast == Cast.None && !_melee.IsAttackActive && _energy >= _spellTuning.ShotCost);
     }
 
-    public float UseWeapon(WeaponHand hand, float facing, bool downward = false)
+    public void UseWeapon(WeaponHand hand, float facing, bool downward = false)
     {
         var weapon = Weapons[hand];
-        if (weapon == WeaponId.Bow) return _bow.Use(facing);
-        return SpellBusy ? facing : _melee.Use(weapon, hand, facing, downward);
+        if (weapon == WeaponId.Bow) _bow.Use(facing);
+        else if (!SpellBusy) _melee.Use(weapon, hand, facing, downward);
     }
 
     /// <summary>What a ranged weapon launches.</summary>
@@ -228,8 +228,7 @@ public sealed partial class Arsenal
             Action = CaptureActionState(), Spells = CaptureSpellState(), Weapons = Weapons
         };
         Director.Step(state with { Facing = facing, IsGuarding = IsGuarding }, _hero.Feet(state.Position), deltaSeconds);
-        var pose = Director.Animator.Pose;
-        _melee.SyncHitboxes(pose);
+        var contactPose = _melee.SyncHitboxes();
         if (Shield is not { } shield || !_spellHealth.IsAlive)
         {
             DisableGuard();
@@ -242,7 +241,7 @@ public sealed partial class Arsenal
         {
             var guard = shield.Guard;
             _guard ??= CharacterSensors.Register(_collision, guard, _ownerBody.EntityId, _ownerFaction);
-            _guard.Pose = guard.Place(pose, _hero.WorldUnitsPerModelUnit);
+            _guard.Pose = guard.Place(bashLive && contactPose is not null ? contactPose : Director.Animator.Pose, _hero.WorldUnitsPerModelUnit);
             _guard.IsEnabled = true;
             ActiveGuard = _guard;
         }

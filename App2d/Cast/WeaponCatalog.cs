@@ -1,4 +1,8 @@
 using App2d.Core.Characters;
+using App2d.Core.Geometry.Bounds;
+using App2d.Core.Geometry.Primitives;
+using App2d.Core.Geometry.Primitives.Operations;
+using App2d.Core.Geometry.Shapes;
 using App2d.Core.Mathematics.Transforms;
 using App2d.Cast.Skeletons;
 using App2d.Core.Characters.Attachments;
@@ -39,6 +43,55 @@ internal sealed record WeaponDefinition(WeaponId Kind, string Id, string Name, S
         if (Part is null) return new(Id, mount, Art(mount));
         var held = Part.Wear(mount, Id, localTransform: Similarity2D.FromScale(scale));
         return Style == SwingStyle.Throw ? ThrownItem.Animate(held) : held;
+    }
+
+    /// <summary>Bind an equipped melee action once, independently of how the character is controlled.</summary>
+    public ResolvedAction ResolveMelee(Combatant character, CharacterAction swing, MountId grip)
+    {
+        if (swing.Hits.IsDefaultOrEmpty)
+            throw new InvalidDataException($"'{character.Name}' action '{swing.Name}' needs at least one hit.");
+        // Equipment sets reach on the first collider and damage on its group. Other groups keep their strikes.
+        var group = swing.Hits[0].Group;
+        if (swing.Hits.Any(hit => hit.Group == group && hit.Strike.Damage != Damage))
+        {
+            swing = swing with
+            {
+                Hits = [.. swing.Hits.Select(hit => hit.Group == group
+                    ? hit with { Strike = hit.Strike with { Damage = Damage } }
+                    : hit)]
+            };
+        }
+        var resolved = character.Resolve(swing, Speed);
+        var primary = swing.Hits[0].Collider;
+        var collider = EquipCollider(resolved.Colliders[primary], grip);
+        if (!ReferenceEquals(collider, resolved.Colliders[primary]))
+            resolved = resolved with { Colliders = resolved.Colliders.SetItem(primary, collider) };
+        return resolved;
+    }
+
+    private CharacterCollider EquipCollider(CharacterCollider collider, MountId grip)
+    {
+        var extraReach = Style switch
+        {
+            SwingStyle.Slash => Tip.X - PersonWardrobe.SwordTip.X,
+            SwingStyle.Thrust => Tip.X - PersonWardrobe.SpearTip.X,
+            SwingStyle.Overhead => Tip.X - PersonWardrobe.HammerTip.X,
+            _ => 0f
+        };
+        if (extraReach != 0f)
+        {
+            var size = ShapeBounds2D.Calculate(collider.Shape).Size;
+            return collider with
+            {
+                Shape = AxisAlignedRectangle2D.FromSize(size.X + extraReach, size.Y),
+                Offset = collider.Offset + new Vector2f(extraReach * .5f, 0)
+            };
+        }
+        if (Shield?.Bash is { } bash)
+        {
+            return CharacterCollider.OnMount(bash, grip);
+        }
+        return collider;
     }
 
     public void Validate()

@@ -412,7 +412,7 @@ public sealed class Enemy : ICombatant
     private void SyncColliders()
     {
         _animator.ActiveHits(_openHits);
-        Colliders.Sync(Pose, _chargeBlocked ? null : _openHits, _animator.ActionSequence, Body.Position, IsAlive, GuardUp);
+        Colliders.Sync(Pose, _chargeBlocked ? null : _openHits, _animator.ActionStep, Body.Position, IsAlive, GuardUp);
     }
 
     /// <summary>Whether the shield is up: alive, not staggered and the action has not passed its guard-open event.</summary>

@@ -10,7 +10,8 @@ internal struct ActionClock
     private bool _fresh;
     private bool _includesStart;
 
-    public ActionTiming Timing { get; private set; }
+    public ResolvedAction Resolved { get; private set; }
+    public ActionTiming Timing => Resolved.Timing;
     public CharacterAction? Action => Timing.Action;
     public int Sequence { get; private set; }
     public double Previous { get; private set; }
@@ -19,9 +20,9 @@ internal struct ActionClock
     public double ClipTime => Action is null ? 0 : Timing.ClipTime(Elapsed);
     public double PreviousClipTime => Action is null ? 0 : Timing.ClipTime(Previous);
 
-    public void Start(ActionTiming timing)
+    public void Start(ResolvedAction resolved)
     {
-        Timing = timing;
+        Resolved = resolved;
         Sequence++;
         Previous = Elapsed = 0;
         _fresh = true;
@@ -37,6 +38,20 @@ internal struct ActionClock
     {
         Ensure.NonNegative(dt);
         Seek(Elapsed + dt);
+    }
+
+    public void Advance(float dt, List<CharacterEvent> events)
+    {
+        Advance(dt);
+        var action = Timing.Action;
+        foreach (var marker in action.Clip.Markers)
+        {
+            if (Crossed(marker.Time)) events.Add(new(marker.Name, false, null, action.Name, Sequence));
+        }
+        foreach (var cue in action.Cues)
+        {
+            if (Crossed(cue.Seconds)) events.Add(new(cue.Name, true, cue.Sound, action.Name, Sequence));
+        }
     }
 
     public void Seek(double seconds)

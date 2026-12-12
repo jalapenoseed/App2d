@@ -157,18 +157,19 @@ public sealed partial class HeroDirector(HeroMoves moves, float worldUnitsPerMod
             return;
         }
 
-        var upperBody = action.Kind switch
-        {
-            AttackKind.Downward => false,
-            AttackKind.Shot => !state.IsWallGripping,
-            _ => !state.IsGrounded || state.IsClimbingLadder || state.IsWallGripping || Speed(state) > WalkSpeedThreshold
-        };
-        var mask = upperBody ? PersonSkeleton.UpperBody : null;
+        var mask = UseUpperBody(state, action.Kind) ? PersonSkeleton.UpperBody : null;
         if (action.Clock.Action is not null) Animator.FollowAction(action.Clock, mask);
         else Animator.FollowAction(selected, (double)action.ElapsedSeconds / action.DurationSeconds, mask,
             restart: action.Weapon != previous.Weapon || action.Kind != previous.Kind);
         _recovery = null;
     }
+
+    private bool UseUpperBody(PlayerState state, AttackKind kind) => kind switch
+    {
+        AttackKind.Downward => false,
+        AttackKind.Shot => !state.IsWallGripping,
+        _ => !state.IsGrounded || state.IsClimbingLadder || state.IsWallGripping || Speed(state) > WalkSpeedThreshold
+    };
 
     public void Advance(float dt)
     {

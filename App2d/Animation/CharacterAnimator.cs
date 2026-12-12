@@ -58,8 +58,9 @@ public sealed class CharacterAnimator
     /// <summary>The action's time before the latest step, so a hit shorter than the step is not missed.</summary>
     public double PreviousActionTime => _action.PreviousClipTime;
 
-    /// <summary>Goes up each time an action starts; a hit is counted once per target for each value.</summary>
-    public int ActionSequence { get; private set; }
+    /// <summary>Identity supplied by the clock that started this action.</summary>
+    public int ActionSequence => _action.Sequence;
+    internal ActionClock ActionStep => _action;
     public int Facing { get; private set; } = 1;
 
     /// <summary>Time since the character was made, independent of the role or action.</summary>
@@ -81,9 +82,14 @@ public sealed class CharacterAnimator
     public bool TryStart(string action, SkeletonMask2D? movingMask = null)
     {
         if (Character.Action(action) is not { } found) return false;
-        BeginActionPose(found, movingMask);
-        _action.Start(new(found, 1));
+        Start(Character.Resolve(found), movingMask);
         return true;
+    }
+
+    internal void Start(ResolvedAction resolved, SkeletonMask2D? movingMask = null)
+    {
+        BeginActionPose(resolved.Timing.Action, movingMask);
+        _action.Start(resolved);
     }
 
     private void BeginActionPose(CharacterAction found, SkeletonMask2D? movingMask)
@@ -92,7 +98,6 @@ public sealed class CharacterAnimator
         // A masked clip already has its own authored weight curve.
         if (found.Mask is null) _playback.Blend(CharacterPlayback.BlendTime(found.Clip));
         else if (Action is not null) _playback.Blend(ActionBlendSeconds);
-        ActionSequence++;
         if (_actionMask is null) _playback.Lift();
     }
 
@@ -111,26 +116,10 @@ public sealed class CharacterAnimator
         var seconds = Reald.Clamp01(progress) * action.Clip.Duration;
         if (restart || !ReferenceEquals(Action, action) || seconds < ActionTime)
         {
-            BeginActionPose(action, movingMask);
-            _action.Start(new(action, 1));
+            Start(Character.Resolve(action), movingMask);
         }
         else _actionMask ??= movingMask;
         _action.Seek(seconds);
-    }
-
-    private void AdvanceAction(CharacterAction action, float dt, List<CharacterEvent> events)
-    {
-        _action.Advance(dt);
-        foreach (var marker in action.Clip.Markers)
-        {
-            if (_action.Crossed(marker.Time))
-                events.Add(new(marker.Name, false, null, action.Name, ActionSequence));
-        }
-        foreach (var cue in action.Cues)
-        {
-            if (_action.Crossed(cue.Seconds))
-                events.Add(new(cue.Name, true, cue.Sound, action.Name, ActionSequence));
-        }
     }
 
     /// <summary>Returns to the role. A masked action leaves the gait and its anchors intact.</summary>
@@ -195,7 +184,7 @@ public sealed class CharacterAnimator
         bool planted = true,
         ReadOnlySpan<PoseOverlay?> equipment = default)
     {
-        if (Action is { } action) AdvanceAction(action, dt, events);
+        if (Action is not null) _action.Advance(dt, events);
         if (Locomoting)
         {
             if (role != Role) StartRole(role, RoleBlendSeconds);
@@ -235,22 +224,12 @@ public sealed class CharacterAnimator
     {
         Play(Idle);
         _action = default;
-        ActionSequence = 0;
         _playback.Reset();
         Pose.Clock = 0;
     }
 
     /// <summary>Fills a list with the hits open during the last step, replacing what it held. Unlike the sequence, it allocates nothing.</summary>
     public void ActiveHits(List<HitWindow> open) => _action.ActiveHits(open);
-
-    public IEnumerable<HitWindow> ActiveHits()
-    {
-        if (Action is not { } action) yield break;
-        foreach (var hit in action.Hits)
-        {
-            if (_action.Overlaps(hit.Window)) yield return hit;
-        }
-    }
 
     private void CrossRoleMarkers(SkeletonClip2D clip, double from, double to, List<CharacterEvent> events)
     {

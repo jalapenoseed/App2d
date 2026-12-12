@@ -204,13 +204,11 @@ internal sealed class LevelSession : IDisposable
             case GoalReached:
                 _sounds.Play(SoundEffect.GoalReached);
                 break;
-            case PlayerAttacked attack:
-                if (attack.Kind is AttackKind.Melee or AttackKind.Downward)
-                {
-                    var style = WeaponCatalog.Get(attack.Weapon).Style;
-                    _sounds.Play(style == SwingStyle.Shield ? SoundEffect.ShieldSwing : SoundEffect.SwordSwing);
-                }
-
+            case PlayerActionSound { Sound: "swing" }:
+                _sounds.Play(SoundEffect.SwordSwing);
+                break;
+            case PlayerActionSound { Sound: "shield-bash" }:
+                _sounds.Play(SoundEffect.ShieldSwing);
                 break;
         }
     }

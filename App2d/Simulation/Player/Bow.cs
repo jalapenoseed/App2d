@@ -32,17 +32,17 @@ internal sealed class Bow(Action<Vector2f, float> shoot, Func<float, Vector2f> l
         }
     }
 
-    public float Use(float facing)
+    public void Use(float facing)
     {
         if (_needsRelease)
         {
-            return facing;
+            return;
         }
 
         _needsRelease = true;
         if (!_canCharge || CaptureActionState().IsActive)
         {
-            return facing;
+            return;
         }
 
         _direction = facing;
@@ -50,7 +50,6 @@ internal sealed class Bow(Action<Vector2f, float> shoot, Func<float, Vector2f> l
         IsCharging = true;
         _secondsSinceShot = null;
         publish(new ChargeStarted(LaunchPoint));
-        return facing;
     }
 
     public void BeginFrame(float deltaSeconds) => _secondsSinceShot += deltaSeconds;

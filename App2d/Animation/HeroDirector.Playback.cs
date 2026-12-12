@@ -12,6 +12,12 @@ public sealed partial class HeroDirector
     private readonly HeroHitstop _hitstop = new(Hitstop.Curve);
     private readonly HeroAttachmentReactions _face = new();
 
+    private CharacterPlayback? _delayed;
+    private CharacterPlayback? _finishing;
+    private bool _showDelayed;
+    internal CharacterFrame VisualFrame => _showDelayed ? _delayed!.Frame : Animator.Frame;
+    internal CharacterPose VisualPose => _showDelayed ? _delayed!.Pose : Animator.Pose;
+
     internal float Scale => worldUnitsPerModelUnit;
     internal Func<PlayerState, CharacterFrame, PoseOverlay?>? EquipmentStance { private get; set; }
 
@@ -31,7 +37,15 @@ public sealed partial class HeroDirector
             Animator.Carry(state.GroundVelocity * dt / Scale);
         ApplyState(state, feet, Clock + dt);
         _history.Record(Clock, _frame);
-        Sample(_hitstop.Sample(_history, Clock, _frame), dt);
+        Sample(_frame, dt);
+        var visual = _hitstop.Sample(_history, Clock, _frame);
+        if (visual == _frame) return;
+
+        _delayed ??= new(moves.Skeleton);
+        var stance = EquipmentStance?.Invoke(State, visual);
+        _delayed.Sample(visual, dt, Clock, _position, State.Facing < 0, [stance]);
+        Animator.Character.ApplyAttachmentState(_delayed.Pose, PersonFace.Slot, _face.State);
+        _showDelayed = true;
     }
 
     // Only while gameplay is suspended (briefing or celebration).
@@ -43,6 +57,7 @@ public sealed partial class HeroDirector
 
     private void Sample(CharacterFrame frame, float dt)
     {
+        _showDelayed = false;
         var stance = State.IsAlive ? EquipmentStance?.Invoke(State, frame) : null;
         Animator.Sample(frame, dt, Clock, _position, State.Facing < 0 ? -1 : 1, [stance], CharacterPlayback.BlendTime(frame.PropClip));
         var pose = Animator.Pose;
@@ -52,6 +67,28 @@ public sealed partial class HeroDirector
         Animator.Character.ApplyAttachmentState(pose, PersonFace.Slot, _face.State);
     }
 
+    // A finishing step can already be showing recovery or the next buffered action.
+    // Sample its outgoing contact separately so neither the new pose nor its transitions are disturbed.
+    internal CharacterPose PoseForHit(AttackPlayback.Contact contact, HitWindow hit)
+    {
+        if (!contact.Clock.Complete) return Animator.Pose;
+        // Sample at strike if a long tick crossed the entire window, otherwise the last active time.
+        var seconds = Math.Clamp(contact.Clock.PreviousClipTime, hit.Start, hit.Finish);
+        var profile = contact.Profile;
+        var mask = UseUpperBody(State, profile.Kind) ? PersonSkeleton.UpperBody : null;
+        var frame = Locomotion(profile.Weapon).WithAction(profile.Timing.Action, seconds, mask);
+        frame = moves.EquipHand(frame, State.Weapons.Left);
+        var stance = EquipmentStance?.Invoke(State, frame);
+        _finishing ??= new(moves.Skeleton);
+        _finishing.Sample(frame with { Planted = false }, 0, Clock, _position, contact.Facing < 0, [stance]);
+        return _finishing.Pose;
+    }
+
     internal void PresentContact(CombatDamage damage, EntityId2D playerId) => _hitstop.Present(damage, playerId, Clock);
-    internal void ResetContact() => _hitstop.Reset();
+    internal void ResetContact()
+    {
+        _hitstop.Reset();
+        _showDelayed = false;
+        _delayed?.Reset();
+    }
 }

@@ -18,6 +18,33 @@ namespace App2d.Tests.Game.Views;
 public sealed class HeroShieldTests
 {
     [Fact]
+    public void SwordHitstopDelaysOnlyTheDrawnPoseWhileTheGuardUsesLiveAnimation()
+    {
+        using var world = new World(new(TestLevels.Body(), TestLevels.Map(), []));
+        var arsenal = world.Arsenal;
+        var director = arsenal.Director;
+        using var view = new HeroView(new Scene2D(), director);
+        arsenal.SetShieldInput(new PlayerCommand { RightWeaponHeld = true }, true);
+        arsenal.UseWeapon(WeaponHand.Left, 1);
+        arsenal.UpdateAfterPhysics(.06f, 1);
+        director.PresentContact(new(new(999), App2d.Simulation.Combat.Faction.Enemy, default, false)
+        {
+            Contact = new(world.Player.Id, 1, default, new(1, 0), App2d.Simulation.Combat.ImpactKind.Sword)
+        }, world.Player.Id);
+        arsenal.UpdateAfterPhysics(.03f, 1);
+        view.ApplyState(world.Player.CaptureState());
+        Assert.Same(director.VisualPose, view.Pose);
+        Assert.NotSame(director.Animator.Pose, view.Pose);
+        Assert.True(director.VisualFrame.PropSeconds < director.Animator.Frame.PropSeconds);
+        Assert.Equal(.09, director.Animator.Frame.PropSeconds, 5);
+        var guard = WeaponCatalog.Get(WeaponId.ScavengedShell).Shield!.Value.Guard;
+        var expected = CharacterCollider.OnMount(guard, PersonSkeleton.RightGrip).Place(director.Animator.Pose, director.Scale);
+        Assert.Equal(expected, arsenal.ActiveGuard!.Pose);
+        arsenal.UpdateAfterPhysics(Hitstop.Curve.Duration, 1);
+        Assert.Same(director.Animator.Pose, director.VisualPose);
+    }
+
+    [Fact]
     public void DrawingPreservesTheFaceKeyedByTheShieldBash()
     {
         var combat = new HeroCombat(Roster.Hero, new(26, 72));

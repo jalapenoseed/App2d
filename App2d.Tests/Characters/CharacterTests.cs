@@ -252,13 +252,15 @@ public sealed class CharacterTests
         var hit = attack.Hits.Single();
         var events = new List<CharacterEvent>();
         var cues = new List<string>();
+        var hits = new List<HitWindow>();
         var open = 0;
         while (!animator.ActionComplete)
         {
             events.Clear();
             animator.Step(1 / 120f, Vector2f.Zero, 1, CharacterAnimator.Idle, 0, false, events);
             cues.AddRange(events.Where(e => e.IsCue).Select(e => e.Name));
-            if (animator.ActiveHits().Any())
+            animator.ActiveHits(hits);
+            if (hits.Count > 0)
             {
                 open++;
                 Assert.True(animator.ActionTime >= hit.Start && animator.PreviousActionTime < hit.Finish);

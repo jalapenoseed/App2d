@@ -1,21 +1,22 @@
 using App2d.Animation;
 using App2d.Core.Validation;
-using System.Collections.Immutable;
 
 namespace App2d.Simulation.Player;
 
-/// <summary>A resolved action. A buffered press keeps its timing, weapon and geometry together.</summary>
-internal abstract record AttackProfile(ActionTiming Timing, WeaponId Weapon, AttackKind Kind, float InputBufferSeconds);
-
-internal sealed record MeleeAttackProfile(ActionTiming Timing, WeaponId Weapon, AttackKind Kind,
-    float InputBufferSeconds, ImmutableArray<CharacterCollider> Colliders)
-    : AttackProfile(Timing, Weapon, Kind, InputBufferSeconds)
+/// <summary>A buffered press keeps the equipped action and its input policy together.</summary>
+internal abstract record AttackProfile(ResolvedAction Resolved, WeaponId Weapon, AttackKind Kind, float InputBufferSeconds)
 {
-    public float DamageEnd { get; } = Timing.Seconds(Timing.Action.Hits.Max(hit => hit.Finish));
+    public ActionTiming Timing => Resolved.Timing;
 }
 
-internal sealed record ThrowProfile(ActionTiming Timing, WeaponId Weapon, ActionCue Launch, Vector2f LaunchPoint)
-    : AttackProfile(Timing, Weapon, AttackKind.Throw, Timing.Duration);
+internal sealed record MeleeAttackProfile(ResolvedAction Resolved, WeaponId Weapon, AttackKind Kind, float InputBufferSeconds)
+    : AttackProfile(Resolved, Weapon, Kind, InputBufferSeconds)
+{
+    public float DamageEnd { get; } = Resolved.Timing.Seconds(Resolved.Timing.Action.Hits.Max(hit => hit.Finish));
+}
+
+internal sealed record ThrowProfile(ResolvedAction Resolved, WeaponId Weapon, ActionCue Launch, Vector2f LaunchPoint)
+    : AttackProfile(Resolved, Weapon, AttackKind.Throw, Resolved.Timing.Duration);
 
 /// <summary>One clock and one pending press for the player's swings, punches and throws.</summary>
 internal sealed class AttackPlayback
@@ -32,7 +33,11 @@ internal sealed class AttackPlayback
     public bool PastDamageWindow => Profile is MeleeAttackProfile swing && _clock.Elapsed >= swing.DamageEnd;
 
     // The step can finish one action and start another. Contacts still belong to the action that made them.
-    public readonly record struct Contact(MeleeAttackProfile Profile, int Sequence, float Facing);
+    public readonly record struct Contact(MeleeAttackProfile Profile, ActionClock Clock, float Facing)
+    {
+        public int Sequence => Clock.Sequence;
+    }
+    public List<CharacterEvent> Events { get; } = [];
     public List<HitWindow> OpenHits { get; } = [];
     public Contact? Hit { get; private set; }
     public ThrowProfile? Released { get; private set; }
@@ -58,6 +63,7 @@ internal sealed class AttackPlayback
     public bool Update(float deltaSeconds)
     {
         Ensure.NonNegative(deltaSeconds);
+        Events.Clear();
         OpenHits.Clear();
         Hit = null;
         Released = null;
@@ -67,15 +73,18 @@ internal sealed class AttackPlayback
             return false;
         }
 
-        _clock.Advance(deltaSeconds);
+        _clock.Advance(deltaSeconds, Events);
         switch (current)
         {
             case MeleeAttackProfile swing:
                 _clock.ActiveHits(OpenHits);
-                if (OpenHits.Count > 0) Hit = new(swing, AttackId, _facing);
+                if (OpenHits.Count > 0) Hit = new(swing, _clock, _facing);
                 break;
-            case ThrowProfile toss when _clock.Crossed(toss.Launch.Seconds):
-                Released = toss;
+            case ThrowProfile toss:
+                foreach (var e in Events)
+                {
+                    if (e.IsCue && e.Name == toss.Launch.Name) Released = toss;
+                }
                 break;
         }
 
@@ -88,6 +97,7 @@ internal sealed class AttackPlayback
     {
         Profile = null;
         _queued = null;
+        Events.Clear();
         OpenHits.Clear();
         Hit = null;
         Released = null;
@@ -100,7 +110,7 @@ internal sealed class AttackPlayback
         Profile = next;
         _facing = facing;
         _queued = null;
-        _clock.Start(next.Timing);
+        _clock.Start(next.Resolved);
         SinceEnd = 0;
     }
 }

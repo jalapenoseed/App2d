@@ -178,7 +178,8 @@ public sealed class Player : ICombatant
                 : Facing;
             var isDownAttack = command.DownHeld && !_motor.IsGrounded &&
                 !isWallAttack && !_motor.IsClimbingLadder && !_motor.IsDashing;
-            Face(_actions.UseWeapon(leftPressed ? WeaponHand.Left : WeaponHand.Right, attackFacing, isDownAttack));
+            _actions.UseWeapon(leftPressed ? WeaponHand.Left : WeaponHand.Right, attackFacing, isDownAttack);
+            Face(attackFacing);
         }
         _actions?.SetShieldInput(command, !IsDashing && !IsClimbingLadder && !_motor.IsWallGripping && !command.DashHeld);
         if (_actions?.IsDrawingBow == true)

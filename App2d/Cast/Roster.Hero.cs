@@ -84,7 +84,11 @@ public static partial class Roster
                 },
                 new(HeroCombat.LeftPunch, HeroClips.LeftPunch) { Hits = [Hit("fist", HeroClips.LeftPunch, "strike", "recover", 4, new(1))] },
                 new(HeroCombat.RightPunch, HeroClips.RightPunch) { Hits = [Hit("fist", HeroClips.RightPunch, "strike", "recover", 5, new(1))] },
-                new(HeroCombat.DownAttack, HeroClips.SwordDownAttack) { Recovery = HeroClips.SwordSheathe },
+                new(HeroCombat.DownAttack, HeroClips.SwordDownAttack)
+                {
+                    Cues = [Cue("swing", HeroClips.SwordDownAttack, "strike", "swing")],
+                    Recovery = HeroClips.SwordSheathe
+                },
                 new(HeroCombat.Shoot, HeroClips.BowShot) { Cues = [Cue("launch", HeroClips.BowShot, "release", "shot")] },
                 new(HeroCombat.EnergyBlast, HeroClips.EnergyBlast) { Cues = [Cue("launch", HeroClips.EnergyBlast, "release", "blast")], Projectile = new(new(.44f, .44f), new(3), Speed: 20, Lifetime: 1.2f) },
                 new(HeroCombat.WallShot, HeroClips.BowWallShot) { Cues = [Cue("launch", HeroClips.BowWallShot, "release", "shot")] },

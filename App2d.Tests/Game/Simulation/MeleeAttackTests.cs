@@ -59,6 +59,34 @@ public sealed class MeleeAttack2DTests
         Assert.InRange((bounds.Center - world.Player.Position + new Vector2f(0, 32)).LengthSquared(), 0, .0001f);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FinishingPunchUsesItsOwnHandAtStrikeEvenAcrossABufferedSwitch(bool buffered)
+    {
+        var map = TestLevels.Map();
+        map.Fill((_, y) => y == 19 ? TileKind2D.Solid : TileKind2D.Empty);
+        using var world = new World(new(TestLevels.Body(), map,
+            [new(1, ThingKind.PlayerSpawn, "Start", true, new(100, 28))]));
+        world.Step(default);
+        Assert.True(world.Player.CaptureState().IsGrounded);
+        var arsenal = world.Arsenal;
+        arsenal.EquipWeapons(default);
+        arsenal.UseWeapon(WeaponHand.Left, 1);
+        if (buffered) arsenal.UseWeapon(WeaponHand.Right, -1);
+        var punch = Roster.Hero.Action(HeroCombat.LeftPunch)!;
+        arsenal.UpdateAfterPhysics(punch.Clip.Duration, -1);
+        var sensor = Assert.Single(arsenal.GetActiveAttackHitboxes());
+        var director = arsenal.Director;
+        Assert.Equal(buffered ? HeroCombat.RightPunch : null, director.Animator.Action?.Name);
+        var strike = CharacterPose.Sample(Roster.Hero.Skeleton, punch.Clip, punch.Hits[0].Start);
+        var hand = strike.MountPoint(PersonSkeleton.LeftGrip, default);
+        var expected = (director.Animator.Pose.Transform.Translation + hand) * director.Scale;
+        Assert.InRange((sensor.Pose.Translation - expected).LengthSquared(), 0, .0001f);
+        arsenal.UpdateAfterPhysics(World.TickSeconds, -1);
+        Assert.False(sensor.IsEnabled);
+    }
+
     [Fact]
     public void BodyAttackKeepsTheFacingOfThePressWhenThePoseTurns()
     {
@@ -319,7 +347,7 @@ public sealed class MeleeAttack2DTests
         {
             Hits = [new("late", .6f, .8f, 0, new()), new("early", .1f, .2f, 0, new())]
         };
-        var swing = new MeleeAttackProfile(new(action, 2), WeaponId.Sword, AttackKind.Melee, 0, TestSwing().Colliders);
+        var swing = new MeleeAttackProfile(new(new(action, 2), TestSwing().Resolved.Colliders), WeaponId.Sword, AttackKind.Melee, 0);
         var playback = new AttackPlayback();
         playback.TryStart(swing, 1);
         playback.Update(.125f);
@@ -332,6 +360,25 @@ public sealed class MeleeAttack2DTests
         Assert.True(playback.PastDamageWindow);
         playback.Cancel();
         Assert.Empty(playback.OpenHits);
+    }
+
+    [Theory]
+    [InlineData(WeaponHand.Left, "attack", "swing")]
+    [InlineData(WeaponHand.Right, HeroCombat.ShieldBash, "shield-bash")]
+    public void SwingSoundFollowsTheAuthoredCueOnce(WeaponHand hand, string action, string sound)
+    {
+        using var world = new World(new(TestLevels.Body(), TestLevels.Map(), []));
+        var sounds = new List<string>();
+        world.Arsenal.WeaponOccurred += e => { if (e is PlayerActionSound cue) sounds.Add(cue.Sound); };
+        world.Arsenal.UseWeapon(hand, 1);
+        var time = Assert.Single(Roster.Hero.Action(action)!.Cues).Seconds;
+        world.Arsenal.UpdateAfterPhysics(time / 2, 1);
+        Assert.Empty(sounds);
+        world.Arsenal.UpdateAfterPhysics(time / 2, 1);
+        Assert.Equal(sound, Assert.Single(sounds));
+        world.Arsenal.UpdateAfterPhysics(0, 1);
+        world.Arsenal.UpdateAfterPhysics(1, 1);
+        Assert.Single(sounds);
     }
 
     [Fact]
@@ -493,7 +540,7 @@ public sealed class MeleeAttack2DTests
         {
             Hits = [new("blade", .1f, .27f, 0, new(Sword: true))]
         };
-        return new(new(action, 1), WeaponId.Sword, AttackKind.Melee, .1f,
-            [CharacterCollider.OnBody("test", ColliderUse.Attack, AxisAlignedRectangle2D.FromSize(56f, 72f), new(52, 0))]);
+        var box = CharacterCollider.OnBody("test", ColliderUse.Attack, AxisAlignedRectangle2D.FromSize(56f, 72f), new(52, 0));
+        return new(new(new(action, 1), [box]), WeaponId.Sword, AttackKind.Melee, .1f);
     }
 }

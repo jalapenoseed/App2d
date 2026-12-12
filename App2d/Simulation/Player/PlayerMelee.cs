@@ -1,3 +1,4 @@
+using App2d.Animation;
 using App2d.Core;
 using App2d.Core.Characters;
 using App2d.Core.Collision;
@@ -14,6 +15,7 @@ internal sealed class PlayerMelee
     private readonly AttackExecution _execution;
     private Vector2f _knockback;
     private readonly HeroCombat _hero;
+    private readonly Func<AttackPlayback.Contact, HitWindow, CharacterPose> _poseForHit;
     private readonly Action<float> _attackStarted, _downAttackStarted;
     private readonly Action<ThrowProfile, float> _thrown;
     private readonly Action<WeaponEvent> _publish;
@@ -23,7 +25,8 @@ internal sealed class PlayerMelee
 
     public PlayerMelee(CollisionSystem2D collision, RigidBody2D owner, Faction faction,
         Action<float> attackStarted, Action<WeaponEvent> publish, Action<float> downAttackStarted,
-        Func<Rect2f, bool> overlapsSpikes, HeroCombat hero, Action<ThrowProfile, float> thrown)
+        Func<Rect2f, bool> overlapsSpikes, HeroCombat hero, Action<ThrowProfile, float> thrown,
+        Func<AttackPlayback.Contact, HitWindow, CharacterPose> poseForHit)
     {
         _execution = new(collision, owner.EntityId, faction, attack =>
         {
@@ -32,6 +35,7 @@ internal sealed class PlayerMelee
         });
         _owner = owner;
         _hero = hero;
+        _poseForHit = poseForHit;
         _attackStarted = attackStarted;
         _downAttackStarted = downAttackStarted;
         _publish = publish;
@@ -52,14 +56,14 @@ internal sealed class PlayerMelee
         }
     }
 
-    public float Use(WeaponId weapon, WeaponHand hand, float facing, bool downward)
+    public void Use(WeaponId weapon, WeaponHand hand, float facing, bool downward)
     {
         var style = WeaponCatalog.Get(weapon).Style;
         var down = downward && style == SwingStyle.Slash;
         var last = _playback.Profile;
         // A downward press must recheck airborne eligibility. Throws only buffer another throw.
         if (IsAttackActive && (down || last?.Kind == AttackKind.Downward ||
-            (style == SwingStyle.Throw) != (last?.Kind == AttackKind.Throw))) return facing;
+            (style == SwingStyle.Throw) != (last?.Kind == AttackKind.Throw))) return;
 
         var action = style switch
         {
@@ -74,7 +78,6 @@ internal sealed class PlayerMelee
         };
         AttackProfile profile = style == SwingStyle.Throw ? _hero.ThrowProfile(weapon) : _hero.Profile(action, weapon, hand);
         if (_playback.TryStart(profile, MathF.Sign(facing))) Started(profile);
-        return facing;
     }
 
     private void Started(AttackProfile profile)
@@ -90,22 +93,29 @@ internal sealed class PlayerMelee
     public void UpdateAfterPhysics(float deltaSeconds, float facing)
     {
         var started = _playback.Update(deltaSeconds);
+        foreach (var e in _playback.Events)
+        {
+            if (e.IsCue && e.Sound is { } sound && e.Name != CharacterAnimator.Launch)
+                _publish(new PlayerActionSound(_owner.Position, sound));
+        }
         if (_playback.Released is { } toss) _thrown(toss, facing);
         if (started) Started(_playback.Profile!);
     }
 
-    public void SyncHitboxes(CharacterPose pose)
+    public CharacterPose? SyncHitboxes()
     {
-        if (_playback.Hit is not { } contact)
-        {
-            _execution.Disable();
-            return;
-        }
+        _execution.Disable();
+        if (_playback.Hit is not { } contact) return null;
         var down = contact.Profile.Kind == AttackKind.Downward;
         _knockback = down ? new(0, -285f) : new(contact.Facing * 520f, 285f);
-        _execution.Sync(contact.Profile.Colliders, _playback.OpenHits, contact.Sequence, _owner.Position,
-            pose, _hero.WorldUnitsPerModelUnit, contact.Facing < 0, down ? new(0, -1) : new(contact.Facing, 0));
-        if (!down || _hasBounced) return;
+        Vector2f direction = down ? new(0, -1) : new(contact.Facing, 0);
+        CharacterPose? pose = null;
+        foreach (var hit in _playback.OpenHits)
+        {
+            pose = _poseForHit(contact, hit);
+            _execution.Place(contact.Clock, hit, _owner.Position, pose, _hero.WorldUnitsPerModelUnit, contact.Facing < 0, direction);
+        }
+        if (!down || _hasBounced) return pose;
         foreach (var sensor in _execution.Active)
         {
             if (!_overlapsSpikes(sensor.Collider.WorldBounds)) continue;
@@ -113,6 +123,7 @@ internal sealed class PlayerMelee
             OnHit();
             break;
         }
+        return pose;
     }
 
     private void OnHit()
