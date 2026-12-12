@@ -6,7 +6,7 @@ namespace App2d.Core.Physics.Constraints;
 /// A damped spring that brings two local anchors together in both axes, leaving relative rotation free.
 /// Uses implicit spring impulses, including angular inertia at offset anchors. It never snaps positions.
 /// </summary>
-public sealed class SoftPointJoint2D : IPhysicsConstraint2D
+public sealed class SoftPointJoint2D : AnchoredJoint2D, IPhysicsConstraint2D
 {
     private float _frequencyHertz = 6f;
     private float _dampingRatio = 0.65f;
@@ -14,25 +14,9 @@ public sealed class SoftPointJoint2D : IPhysicsConstraint2D
     private float _massXX, _massXY, _massYY;
     private SpringCoefficients2D _spring;
 
-    public SoftPointJoint2D(RigidBody2D first, RigidBody2D second,
-        Vector2f firstLocalAnchor, Vector2f secondLocalAnchor)
+    public SoftPointJoint2D(RigidBody2D first, RigidBody2D second, Vector2f firstLocalAnchor, Vector2f secondLocalAnchor) : base(first, second, firstLocalAnchor, secondLocalAnchor)
     {
-        First = Ensure.RequireNotNull(first);
-        Second = Ensure.RequireNotNull(second);
-        Ensure.ThrowIfSameReference(first, second, "A point joint requires two different bodies.");
-        Ensure.Finite(firstLocalAnchor);
-        Ensure.Finite(secondLocalAnchor);
-        FirstLocalAnchor = firstLocalAnchor;
-        SecondLocalAnchor = secondLocalAnchor;
     }
-
-    public RigidBody2D First { get; }
-    public RigidBody2D Second { get; }
-    public Vector2f FirstLocalAnchor { get; }
-    public Vector2f SecondLocalAnchor { get; }
-    public Vector2f FirstWorldAnchor => JointMath2D.Anchor(First, FirstLocalAnchor);
-    public Vector2f SecondWorldAnchor => JointMath2D.Anchor(Second, SecondLocalAnchor);
-    public bool IsEnabled { get; set; } = true;
 
     /// <summary>Natural frequency in cycles per second. Higher is stiffer; keep below half the substep rate.</summary>
     public float FrequencyHertz

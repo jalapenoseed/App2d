@@ -39,7 +39,7 @@ public readonly record struct Polar<TReal> : IInterpolatable<Polar<TReal>, TReal
         (radius, angleRadians) = (Radius, AngleRadians);
 
     public TVector ToCartesian<TVector>() where TVector : unmanaged, IVector2<TVector, TReal> =>
-        TVector.Direction(AngleRadians) * Radius;
+        TVector.FromAngle(AngleRadians) * Radius;
 
     public static TVector ToCartesian<TVector>(TReal radius, TReal angleRadians) where TVector : unmanaged, IVector2<TVector, TReal> =>
         new Polar<TReal>(radius, angleRadians).ToCartesian<TVector>();

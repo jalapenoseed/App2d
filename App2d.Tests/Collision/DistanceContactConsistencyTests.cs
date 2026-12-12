@@ -51,7 +51,7 @@ public sealed class DistanceContactConsistencyTests
 
         Similarity2D RandomPose() => Similarity2D.FromAxis(
             new(random.NextFloat(-3f, 3f), random.NextFloat(-3f, 3f)),
-            Vector2f.Direction(random.NextFloat(MathF.Tau)),
+            Vector2f.FromAngle(random.NextFloat(MathF.Tau)),
             mirror: random.Next(2) == 0,
             scale: random.NextFloat(.5f, 2f));
     }

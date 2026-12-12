@@ -2,13 +2,14 @@ using App2d.Core.Validation;
 
 namespace App2d.Simulation.Player;
 
-public sealed class Traversal
+/// <summary>
+/// How the player moves: speeds, jump and dash timing, and the tolerances of its ground and wall probes. The values are the
+/// "player-tuning" resource in <see cref="GameResources"/>, so they live in one inspectable definition that can be backed
+/// by C# or JSON; a level gives that definition the hero's collider size.
+/// </summary>
+public sealed record Traversal : IValidatable
 {
     public const float DesignUnit = 8f;
-
-    internal Traversal()
-    {
-    }
 
     /// <summary>How a player with a collider of this size moves. <paramref name="colliderCenterOffsetX"/> shifts the collider from the player's position.</summary>
     public static Traversal ForBody(Vector2f colliderSize, float colliderCenterOffsetX = 0f) => new()
@@ -108,6 +109,20 @@ public sealed class Traversal
     public float StandingClearance => StandingPassageTiles * TileSize - PlayerColliderSize.Y;
     public int ReliableJumpRiseTiles { get; init; } = 4;
 
+    /// <summary>Checks the tuning. Without a collider size yet, the scale contract is checked for a standard 3-tile-tall body, to catch broken jump and grid ratios early.</summary>
+    public void Validate()
+    {
+        Ensure.Positive(RunSpeed);
+        Ensure.InRange(GuardSpeedMultiplier, .1f, 1f);
+        Ensure.NonNegative(GroundAcceleration);
+        Ensure.NonNegative(AirAcceleration);
+        Ensure.NonNegative(CoyoteDuration);
+        Ensure.NonNegative(JumpBufferDuration);
+        Ensure.Positive(Gravity);
+        Ensure.Positive(JumpSpeed);
+        (PlayerColliderSize == Vector2f.Zero ? this with { PlayerColliderSize = new(DesignUnit * 2f, DesignUnit * 9f) } : this).ValidateScaleContract();
+    }
+
     public void ValidateScaleContract()
     {
         Ensure.Positive(TileSize);
@@ -143,68 +158,61 @@ public sealed class Traversal
 
     public JumpProfile MeasureJump(float initialHorizontalSpeed, float fixedDeltaSeconds = 1f / 120f)
     {
-        Ensure.Positive(fixedDeltaSeconds);
-
         var position = Vector2f.Zero;
-        var velocity = new Vector2f(initialHorizontalSpeed, JumpSpeed);
         var apexHeight = 0f;
         var timeToApex = 0f;
         var elapsed = 0f;
-
-        for (var step = 0; step < 1_200; step++)
+        foreach (var point in JumpSteps(initialHorizontalSpeed, fixedDeltaSeconds))
         {
-            var horizontalSpeed = Realf.MoveTowards(velocity.X, RunSpeed, AirAcceleration * fixedDeltaSeconds);
-            var gravityScale = MathF.Abs(velocity.Y) < ApexVelocityThreshold
-                ? ApexGravityScale
-                : 1f;
-            velocity = new(horizontalSpeed, AdvanceVerticalSpeed(velocity.Y, Gravity * gravityScale, fixedDeltaSeconds));
-            position += velocity * fixedDeltaSeconds;
+            position = point;
             elapsed += fixedDeltaSeconds;
-
-            if (position.Y > apexHeight)
+            if (point.Y > apexHeight)
             {
-                apexHeight = position.Y;
+                apexHeight = point.Y;
                 timeToApex = elapsed;
-            }
-
-            if (elapsed > fixedDeltaSeconds && position.Y <= 0f)
-            {
-                return new JumpProfile(apexHeight, timeToApex, elapsed, position.X);
             }
         }
 
-        throw Ensure.Create("Jump simulation did not return to its starting height.");
+        Ensure.ThrowIf(position.Y > 0f, "Jump simulation did not return to its starting height.");
+        return new JumpProfile(apexHeight, timeToApex, elapsed, position.X);
     }
 
+    /// <summary>The path of a jump from the origin, as every second step of it.</summary>
     public Vector2f[] BuildJumpArc(float initialHorizontalSpeed, float fixedDeltaSeconds = 1f / 120f)
     {
-        Ensure.Positive(fixedDeltaSeconds);
-
         var points = new List<Vector2f> { Vector2f.Zero };
-        var position = Vector2f.Zero;
-        var velocity = new Vector2f(initialHorizontalSpeed, JumpSpeed);
-
-        for (var step = 0; step < 1_200; step++)
+        var step = 0;
+        foreach (var point in JumpSteps(initialHorizontalSpeed, fixedDeltaSeconds))
         {
-            var horizontalSpeed = Realf.MoveTowards(velocity.X, RunSpeed, AirAcceleration * fixedDeltaSeconds);
-            var gravityScale = MathF.Abs(velocity.Y) < ApexVelocityThreshold
-                ? ApexGravityScale
-                : 1f;
-            velocity = new(horizontalSpeed, AdvanceVerticalSpeed(velocity.Y, Gravity * gravityScale, fixedDeltaSeconds));
-            position += velocity * fixedDeltaSeconds;
-
-            if (step % 2 == 1)
+            if (step++ % 2 == 1)
             {
-                points.Add(position);
-            }
-
-            if (step > 0 && position.Y <= 0f)
-            {
-                break;
+                points.Add(point);
             }
         }
 
         return [.. points];
+    }
+
+    /// <summary>Where a jump from the origin is after each fixed step, until it is back at the height it left from or ten seconds' worth of steps have passed.</summary>
+    private IEnumerable<Vector2f> JumpSteps(float initialHorizontalSpeed, float fixedDeltaSeconds)
+    {
+        Ensure.Positive(fixedDeltaSeconds);
+        var position = Vector2f.Zero;
+        var velocity = new Vector2f(initialHorizontalSpeed, JumpSpeed);
+        for (var step = 0; step < 1_200; step++)
+        {
+            var horizontalSpeed = Realf.MoveTowards(velocity.X, RunSpeed, AirAcceleration * fixedDeltaSeconds);
+            var gravityScale = MathF.Abs(velocity.Y) < ApexVelocityThreshold
+                ? ApexGravityScale
+                : 1f;
+            velocity = new(horizontalSpeed, AdvanceVerticalSpeed(velocity.Y, Gravity * gravityScale, fixedDeltaSeconds));
+            position += velocity * fixedDeltaSeconds;
+            yield return position;
+            if (step > 0 && position.Y <= 0f)
+            {
+                yield break;
+            }
+        }
     }
 
     private static bool IsDesignUnitMultiple(float value)

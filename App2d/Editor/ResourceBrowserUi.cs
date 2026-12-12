@@ -273,7 +273,7 @@ internal sealed class ResourceBrowserUi(GameResources resources)
     }
 
     private static bool CanExportJson(object value) =>
-        value is RenderMaterial2D or PhysicsMaterial2D or SurfaceMaterial or SpellTuning or PlayerTuning
+        value is RenderMaterial2D or PhysicsMaterial2D or SurfaceMaterial or SpellTuning or Traversal
             or SoundCue2D or IndexedMesh3D or SkeletonClip2D;
 
     private static void Swatch(string label, Color4b color, string hex)

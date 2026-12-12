@@ -54,7 +54,7 @@ public sealed class GameResourcesTests : IDisposable
         Assert.False(shared.Get<SurfaceMaterial>("ice").IsWallGrippable);
         Assert.Same(SoundEffectCues.Cues[SoundEffect.HammerImpact], shared.Get<SoundCue2D>("hammer-impact"));
         Assert.Equal(90, shared.Get<SpellTuning>("player-spells").MaximumEnergy);
-        Assert.Equal(Roster.HeroHealth, shared.Get<PlayerTuning>("player-tuning").MaximumHealth);
+        Assert.Equal(430f, shared.Get<Traversal>("player-tuning").RunSpeed);
     }
 
     [Theory]

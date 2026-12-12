@@ -18,7 +18,7 @@ public sealed class RegularHexagonTests
         var hexagon = ConvexPolygon2D.CreateRegularHexagon(radius, center, angle);
 
         Assert.Equal(6, hexagon.Vertices.Length);
-        Assert.InRange(Vector2f.Distance(center + Vector2f.Direction(angle) * radius, hexagon.Vertices[0]), 0, 1e-6f);
+        Assert.InRange(Vector2f.Distance(center + Vector2f.FromAngle(angle) * radius, hexagon.Vertices[0]), 0, 1e-6f);
         for (var i = 0; i < hexagon.Vertices.Length; i++)
         {
             Assert.Equal(radius, Vector2f.Distance(center, hexagon.Vertices[i]), 5);

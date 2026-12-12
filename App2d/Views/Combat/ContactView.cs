@@ -69,7 +69,7 @@ public sealed class ContactView(Scene2D scene) : IDisposable
             }
 
             var angle = burst.Angle + Angles[i];
-            var axis = Vector2f.Direction(angle);
+            var axis = Vector2f.FromAngle(angle);
             var distance = (3 + 17 * t) * burst.Size;
             var length = Lengths[i] * burst.Size * (1 - .65f * t);
             var width = (i == 2 ? 5 : 3.6f) * burst.Size * (1 - .75f * t);

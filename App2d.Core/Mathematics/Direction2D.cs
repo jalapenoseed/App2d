@@ -48,7 +48,7 @@ public readonly record struct Direction2D
         return Vector * Ensure.Finite(distance);
     }
 
-    public static Direction2D FromAngle(float angleRadians) => new(Vector2f.Direction(angleRadians));
+    public static Direction2D FromAngle(float angleRadians) => new(Vector2f.FromAngle(angleRadians));
 
     /// <summary>Unit direction from one finite point toward another, without float subtraction overflow.</summary>
     public static Direction2D FromPoints(Vector2f from, Vector2f to)

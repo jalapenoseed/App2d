@@ -29,14 +29,13 @@ internal static class LevelFiles
     /// <summary>Everything a world needs to play a level: the level's content, and the player's size and abilities from the hero.</summary>
     public static WorldSetup CreateSetup(LevelData level, SavedProgress? progress)
     {
-        var playerTuning = GameResources.Shared.Get<PlayerTuning>("player-tuning");
         var movement = ShapeBounds2D.Calculate(Roster.Hero.Movement);
         var height = MathF.Round(WorldUnits.AuthoredToWorld(movement.Height) / 4f) * 4f;
-        var traversal = playerTuning.CreateTraversal(new(WorldUnits.AuthoredToWorld(movement.Width), height), WorldUnits.AuthoredToWorld(movement.Center.X));
+        var traversal = GameResources.Shared.Get<Traversal>("player-tuning") with { PlayerColliderSize = new(WorldUnits.AuthoredToWorld(movement.Width), height), PlayerColliderCenterOffsetX = WorldUnits.AuthoredToWorld(movement.Center.X) };
         var things = level.PositionThings.Where(thing => ThingTypes.Require(thing.TypeKey).WorldKind is not null).Select(ThingTypes.ToRuntime).ToArray();
         return new(traversal, level.TileMap, things)
         {
-            PlayerMaximumHealth = playerTuning.MaximumHealth,
+            PlayerMaximumHealth = Roster.HeroHealth,
             Spells = GameResources.Shared.Get<SpellTuning>("player-spells"),
             Objects = level.Objects,
             Zones = level.Zones,

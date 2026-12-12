@@ -22,7 +22,7 @@ public sealed class NumberTuple2Tests
         Assert.Equal(5, value.Length());
         Assert.Equal(new TestVector2<float>(-4, 3), value.PerpCcw);
         Assert.Equal(25, value.Cross(value.PerpCcw));
-        Assert.Equal(new TestVector2<float>(1, 0), TestVector2<float>.Direction(0));
+        Assert.Equal(new TestVector2<float>(1, 0), TestVector2<float>.FromAngle(0));
         var polar = value.ToPolar();
         Assert.Equal(5, polar.Radius);
         Assert.InRange(Vector2f.Distance(value.ToVector2f(), polar.ToCartesian<TestVector2<float>>().ToVector2f()), 0, 1e-6f);

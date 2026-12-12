@@ -80,7 +80,6 @@ public static class FloatVectorStatics
     {
         public static float Cross(TSelf first, TSelf second) => TSelf.Cross(first, second);
         public static float Orientation(TSelf first, TSelf second, TSelf third) => TSelf.Orientation(first, second, third);
-        public static TSelf Direction(float radians) => TSelf.Direction(radians);
         public static TSelf FromAngle(float radians) => TSelf.FromAngle(radians);
         public static TSelf FromAngleDegrees(float degrees) => TSelf.FromAngleDegrees(degrees);
         public static TSelf FromPolar(float radius, float radians) => TSelf.FromPolar(radius, radians);

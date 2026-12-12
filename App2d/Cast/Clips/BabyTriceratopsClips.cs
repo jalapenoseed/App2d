@@ -11,6 +11,21 @@ public static class BabyTriceratopsClips
     private static readonly Interpolator<float, float> SmoothTurn = Interpolation.ShortestAngle<float>().WithProgress(Easingf.Smooth);
     private static Interpolator<Vector2f, float> Cubic(Vector2f c1, Vector2f c2) => Interpolation.Cubic(c1, c2);
 
+    /// <summary>The far front and near hind feet move together through the charge.</summary>
+    private static readonly Track<Vector2f> ChargeOffPair = new(Smooth,
+        new(0f, new(0f, 0f)), new(1f, new(0f, 0f)),
+        new(1.0202f, new(-0.1348f, 0f), Cubic(new(-0.087f, 0f), new(0.0931f, 0f))),
+        new(1.1214f, new(0.1372f, 0f), Cubic(new(0.2391f, 0.0626f), new(-0.1705f, 0.1707f))),
+        new(1.2833f, new(-0.1496f, 0f), Cubic(new(-0.1473f, 0f), new(0.0979f, 0f))),
+        new(1.4048f, new(0.1413f, 0f), Cubic(new(0.2265f, 0.0878f), new(-0.1884f, 0.148f))),
+        new(1.5667f, new(-0.1483f, 0f), Cubic(new(-0.1338f, 0f), new(0.1121f, 0f))),
+        new(1.6881f, new(0.1447f, 0f), Cubic(new(0.2126f, 0.1116f), new(-0.2039f, 0.1253f))),
+        new(1.85f, new(-0.1462f, 0f)),
+        new(2.05f, new(0.14f, 0f)), new(2.15f, new(0.1f, 0f)), new(2.7f, new(0f, 0f)));
+
+    /// <summary>Every foot slides forward in the brake, then settles.</summary>
+    private static readonly Track<Vector2f> BrakeSlide = Track.Of<Vector2f>(new(0f, new(0.105f, 0f)), new(0.3f, new(0.154f, 0f)), new(0.65f, new(0f, 0f)));
+
     public static SkeletonClip2D BabyTriceratopsBrake { get; } = new("baby-triceratops-brake", 0.65f)
     {
         Joints =
@@ -23,10 +38,10 @@ public static class BabyTriceratopsClips
         ],
         Limbs =
         [
-            new(FarHind, Target: Track.Of<Vector2f>(new(0f, new(0.105f, 0f)), new(0.3f, new(0.154f, 0f)), new(0.65f, new(0f, 0f)))),
-            new(FarFront, Target: Track.Of<Vector2f>(new(0f, new(0.105f, 0f)), new(0.3f, new(0.154f, 0f)), new(0.65f, new(0f, 0f)))),
-            new(NearHind, Target: Track.Of<Vector2f>(new(0f, new(0.105f, 0f)), new(0.3f, new(0.154f, 0f)), new(0.65f, new(0f, 0f)))),
-            new(NearFront, Target: Track.Of<Vector2f>(new(0f, new(0.105f, 0f)), new(0.3f, new(0.154f, 0f)), new(0.65f, new(0f, 0f)))),
+            new(FarHind, Target: BrakeSlide),
+            new(FarFront, Target: BrakeSlide),
+            new(NearHind, Target: BrakeSlide),
+            new(NearFront, Target: BrakeSlide),
         ],
         Markers = [new("stop", 0.3f)],
     };
@@ -56,28 +71,8 @@ public static class BabyTriceratopsClips
                     new(1.7083f, new(-0.1474f, 0f), Cubic(new(-0.1277f, 0f), new(0.1196f, 0f))),
                     new(1.8298f, new(0.1461f, 0f)),
                     new(1.85f, new(0.1462f, 0.0223f)), new(2.05f, new(0.14f, 0f)), new(2.15f, new(0.1f, 0f)), new(2.7f, new(0f, 0f)))),
-            new(FarFront,
-                Target: new(Smooth,
-                    new(0f, new(0f, 0f)), new(1f, new(0f, 0f)),
-                    new(1.0202f, new(-0.1348f, 0f), Cubic(new(-0.087f, 0f), new(0.0931f, 0f))),
-                    new(1.1214f, new(0.1372f, 0f), Cubic(new(0.2391f, 0.0626f), new(-0.1705f, 0.1707f))),
-                    new(1.2833f, new(-0.1496f, 0f), Cubic(new(-0.1473f, 0f), new(0.0979f, 0f))),
-                    new(1.4048f, new(0.1413f, 0f), Cubic(new(0.2265f, 0.0878f), new(-0.1884f, 0.148f))),
-                    new(1.5667f, new(-0.1483f, 0f), Cubic(new(-0.1338f, 0f), new(0.1121f, 0f))),
-                    new(1.6881f, new(0.1447f, 0f), Cubic(new(0.2126f, 0.1116f), new(-0.2039f, 0.1253f))),
-                    new(1.85f, new(-0.1462f, 0f)),
-                    new(2.05f, new(0.14f, 0f)), new(2.15f, new(0.1f, 0f)), new(2.7f, new(0f, 0f)))),
-            new(NearHind,
-                Target: new(Smooth,
-                    new(0f, new(0f, 0f)), new(1f, new(0f, 0f)),
-                    new(1.0202f, new(-0.1348f, 0f), Cubic(new(-0.087f, 0f), new(0.0931f, 0f))),
-                    new(1.1214f, new(0.1372f, 0f), Cubic(new(0.2391f, 0.0626f), new(-0.1705f, 0.1707f))),
-                    new(1.2833f, new(-0.1496f, 0f), Cubic(new(-0.1473f, 0f), new(0.0979f, 0f))),
-                    new(1.4048f, new(0.1413f, 0f), Cubic(new(0.2265f, 0.0878f), new(-0.1884f, 0.148f))),
-                    new(1.5667f, new(-0.1483f, 0f), Cubic(new(-0.1338f, 0f), new(0.1121f, 0f))),
-                    new(1.6881f, new(0.1447f, 0f), Cubic(new(0.2126f, 0.1116f), new(-0.2039f, 0.1253f))),
-                    new(1.85f, new(-0.1462f, 0f)),
-                    new(2.05f, new(0.14f, 0f)), new(2.15f, new(0.1f, 0f)), new(2.7f, new(0f, 0f)))),
+            new(FarFront, Target: ChargeOffPair),
+            new(NearHind, Target: ChargeOffPair),
             new(NearFront,
                 Target: new(Smooth,
                     new(0f, new(0f, 0f)), new(0.2f, new(0.12f, 0.1f)), new(0.4f, new(0.16f, 0f)), new(0.65f, new(-0.12f, 0f)), new(1f, new(0f, 0f)),

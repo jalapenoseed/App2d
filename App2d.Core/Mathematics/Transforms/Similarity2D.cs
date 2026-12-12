@@ -86,7 +86,7 @@ public readonly record struct Similarity2D : ITransform<Vector2f>
     {
         Ensure.Finite(angleRadians);
         Ensure.Finite(centerOfRotation);
-        var xAxis = angleRadians == 0f ? Vector2f.UnitX : Vector2f.Direction(angleRadians);
+        var xAxis = angleRadians == 0f ? Vector2f.UnitX : Vector2f.FromAngle(angleRadians);
         var yAxis = xAxis.PerpCcw;
         var pivot = centerOfRotation.ToVector2d();
         var translation = pivot == Vector2d.Zero
@@ -158,7 +158,7 @@ public readonly record struct Similarity2D : ITransform<Vector2f>
     {
         Ensure.Finite(angleRadians);
         Validate();
-        var forward = angleRadians == 0f ? Vector2f.UnitX : Vector2f.Direction(angleRadians);
+        var forward = angleRadians == 0f ? Vector2f.UnitX : Vector2f.FromAngle(angleRadians);
         return FromAxis(Translation, IsMirrored ? -forward : forward, IsMirrored, Scale);
     }
 

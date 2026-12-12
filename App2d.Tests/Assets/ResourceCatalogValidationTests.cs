@@ -18,8 +18,8 @@ public sealed class ResourceCatalogValidationTests : IDisposable
     {
         using var game = new GameResources(_root);
         Assert.True(game.IsRegistered<SpellTuning>("player-spells"));
-        Assert.False(game.IsRegistered<PlayerTuning>("player-spells"));
-        Assert.Throws<InvalidOperationException>(() => game.Get<PlayerTuning>("player-spells"));
+        Assert.False(game.IsRegistered<Traversal>("player-spells"));
+        Assert.Throws<InvalidOperationException>(() => game.Get<Traversal>("player-spells"));
         Assert.Throws<FileNotFoundException>(() => game.Get<SpellTuning>("player-spells"));
         AtomicFile.WriteAllText(Path.Combine(_root, "gameplay", "player-spells.json"), "{}");
         game.DiscoverFiles();
@@ -30,7 +30,7 @@ public sealed class ResourceCatalogValidationTests : IDisposable
     public void DiscoveryReportsCachedCodeFileClashesAndUndeclaredFilesInSharedFolders()
     {
         using var game = new GameResources(_root);
-        _ = game.Get<PlayerTuning>("player-tuning");
+        _ = game.Get<Traversal>("player-tuning");
         var duplicate = Path.Combine(_root, "gameplay", "player-tuning.json");
         AtomicFile.WriteAllText(duplicate, "{}");
         Assert.Contains("gameplay/player-tuning", Assert.Throws<InvalidOperationException>(game.DiscoverFiles).Message);
@@ -109,7 +109,7 @@ public sealed class ResourceCatalogValidationTests : IDisposable
     [InlineData("jumpBufferDuration")]
     public void TuningRequiresNonnegativeAccelerationsAndTimingWindows(string field)
     {
-        var tuning = JsonSerializer.Deserialize<PlayerTuning>($$"""{"{{field}}":-1}""", JsonProfiles.Objects)!;
+        var tuning = JsonSerializer.Deserialize<Traversal>($$"""{"{{field}}":-1}""", JsonProfiles.Objects)!;
         Assert.ThrowsAny<ArgumentException>(tuning.Validate);
     }
 

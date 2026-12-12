@@ -48,7 +48,7 @@ public readonly record struct Arc2D : ICurve2D, ITwiceDifferentiableCurve<Vector
         var mirrored = pose.IsMirrored;
         var start = StartAngleRadians;
         if (pose.XAxis.Y != 0 || pose.XAxis.X < 0 || mirrored)
-            start = pose.TransformDirection(Vector2f.Direction(start)).AngleRadians;
+            start = pose.TransformDirection(Vector2f.FromAngle(start)).AngleRadians;
         return Create(pose.TransformPoint(Center), Radius * pose.Scale, start,
             mirrored ? -SweepAngleRadians : SweepAngleRadians);
     }

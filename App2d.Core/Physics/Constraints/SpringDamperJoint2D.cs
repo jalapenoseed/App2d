@@ -7,7 +7,7 @@ namespace App2d.Core.Physics.Constraints;
 /// A telescoping shock between offset attachment points. Spring and damping act only along
 /// the line joining the points; neither attachment's angle is locked. Optional length stops are firm.
 /// </summary>
-public sealed class SpringDamperJoint2D : IPhysicsConstraint2D
+public sealed class SpringDamperJoint2D : AnchoredJoint2D, IPhysicsConstraint2D
 {
     private float _frequencyHertz = 6f, _dampingRatio = 0.7f, _restLength;
     private Interval<float> _lengthLimits = Interval.Entire<float>();
@@ -15,24 +15,12 @@ public sealed class SpringDamperJoint2D : IPhysicsConstraint2D
     private SpringCoefficients2D _spring;
     private float _length, _springImpulse, _lowerImpulse, _upperImpulse;
 
-    public SpringDamperJoint2D(RigidBody2D first, RigidBody2D second, Vector2f firstLocalAnchor, Vector2f secondLocalAnchor, float restLength)
+    public SpringDamperJoint2D(RigidBody2D first, RigidBody2D second, Vector2f firstLocalAnchor, Vector2f secondLocalAnchor, float restLength) : base(first, second, firstLocalAnchor, secondLocalAnchor)
     {
-        JointMath2D.Validate(first, second, firstLocalAnchor, secondLocalAnchor);
-        First = first;
-        Second = second;
-        FirstLocalAnchor = firstLocalAnchor;
-        SecondLocalAnchor = secondLocalAnchor;
         RestLength = restLength;
     }
 
-    public RigidBody2D First { get; }
-    public RigidBody2D Second { get; }
-    public Vector2f FirstLocalAnchor { get; }
-    public Vector2f SecondLocalAnchor { get; }
-    public Vector2f FirstWorldAnchor => JointMath2D.Anchor(First, FirstLocalAnchor);
-    public Vector2f SecondWorldAnchor => JointMath2D.Anchor(Second, SecondLocalAnchor);
     public float Length => Vector2f.Distance(FirstWorldAnchor, SecondWorldAnchor);
-    public bool IsEnabled { get; set; } = true;
     public float RestLength
     {
         get => _restLength;

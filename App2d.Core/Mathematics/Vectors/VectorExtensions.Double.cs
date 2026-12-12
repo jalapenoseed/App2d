@@ -73,7 +73,6 @@ public static class DoubleVectorStatics
     {
         public static double Cross(TSelf first, TSelf second) => TSelf.Cross(first, second);
         public static double Orientation(TSelf first, TSelf second, TSelf third) => TSelf.Orientation(first, second, third);
-        public static TSelf Direction(double radians) => TSelf.Direction(radians);
         public static TSelf FromAngle(double radians) => TSelf.FromAngle(radians);
         public static TSelf FromAngleDegrees(double degrees) => TSelf.FromAngleDegrees(degrees);
         public static TSelf FromPolar(double radius, double radians) => TSelf.FromPolar(radius, radians);

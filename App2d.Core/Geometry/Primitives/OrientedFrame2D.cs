@@ -70,7 +70,7 @@ public readonly record struct OrientedFrame2D(Vector2f Center, Vector2f Axis)
     public static Vector2f AxisOrUnitX(Vector2f axis) => axis == default ? Vector2f.UnitX : axis;
 
     /// <summary>The unit axis at a heading in radians; a zero heading is exactly local +X.</summary>
-    public static Vector2f AxisFromAngle(float angleRadians) => angleRadians == 0f ? Vector2f.UnitX : Vector2f.Direction(angleRadians);
+    public static Vector2f AxisFromAngle(float angleRadians) => angleRadians == 0f ? Vector2f.UnitX : Vector2f.FromAngle(angleRadians);
 
     /// <summary>Rejects an axis that is not finite or not within <see cref="AxisTolerance"/> of unit length.</summary>
     public static void ValidateAxis(Vector2f axis, string name)

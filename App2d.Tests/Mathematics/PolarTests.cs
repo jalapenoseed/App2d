@@ -11,7 +11,7 @@ public sealed class PolarTests
     public void DirectionsFollowYUpCounterClockwiseConvention(float degrees, float x, float y)
     {
         var radians = Angles.DegreesToRadians(degrees);
-        AssertClose(new(x, y), Vector2f.Direction(radians));
+        AssertClose(new(x, y), Vector2f.FromAngle(radians));
         AssertClose(new Vector2f(x, y) * 7f, Vector2f.FromPolar(7, radians));
     }
 
@@ -68,7 +68,7 @@ public sealed class PolarTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new Polar<float>(value, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => new Polar<float>(1, value));
         Assert.Throws<ArgumentOutOfRangeException>(() => { Vector2f.FromAngle(value); });
-        Assert.Throws<ArgumentOutOfRangeException>(() => { Vector2d.Direction(value); });
+        Assert.Throws<ArgumentOutOfRangeException>(() => { Vector2d.FromAngle(value); });
         Assert.Throws<ArgumentOutOfRangeException>(() => { Vector2f.FromPolar(1, value); });
         Assert.Throws<ArgumentOutOfRangeException>(() => { Vector2f.FromPolar(value, 0); });
         Assert.Throws<ArgumentOutOfRangeException>(() => Polar<float>.AngleOf(new Vector2f(value, 1)));

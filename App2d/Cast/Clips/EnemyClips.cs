@@ -9,7 +9,6 @@ public static class EnemyClips
 {
     private static readonly Interpolator<Vector2f, float> Straight = Interpolation.Default<Vector2f, float>();
     private static readonly Interpolator<Vector2f, float> Smooth = Interpolation.Default<Vector2f, float>().WithProgress(Easingf.Smooth);
-    private static readonly Interpolator<Vector2f, float> Sine = Interpolation.Default<Vector2f, float>().WithProgress(Easingf.SineInOut);
     private static readonly Interpolator<float, float> StraightTurn = Interpolation.ShortestAngle<float>();
     private static readonly Interpolator<float, float> SmoothTurn = Interpolation.ShortestAngle<float>().WithProgress(Easingf.Smooth);
 
@@ -233,36 +232,13 @@ public static class EnemyClips
         Contacts = [new(LeftLeg, 0f, 2f, new(0f, 0f)), new(RightLeg, 0f, 2f, new(0f, 0f))],
     };
 
+    /// <summary>The person's walk with the shield held out in front.</summary>
     public static SkeletonClip2D ShieldDefenderWalk { get; } = new("shield-defender-walk", 1.2f, loop: true)
     {
-        Joints =
-        [
-            new(Hips,
-                Move: new(Sine,
-                    new(0f, new(0f, -0.02f)), new(0.3f, new(0f, 0.0088f)), new(0.6f, new(0f, -0.02f)),
-                    new(0.9f, new(0f, 0.0088f)), new(1.2f, new(0f, -0.02f)))),
-        ],
-        Limbs =
-        [
-            new(LeftArm, Target: Track.Constant(new Vector2f(0.5f, 0.12f))),
-            new(LeftLeg,
-                Target: Track.Of<Vector2f>(
-                    new(0f, new(-0.1f, 0f), Cubic(new(-0.1334f, -0.0032f), new(-0.0666f, 0.0992f))),
-                    new(0.3f, new(0f, 0.096f), Cubic(new(0.0666f, 0.0992f), new(0.1334f, -0.0032f))),
-                    new(0.6f, new(0.1f, 0f)), new(1.2f, new(-0.1f, 0f)))),
-            new(RightArm,
-                Target: new(Sine,
-                    new(0f, new(-0.21f, 0.04f)), new(0.6f, new(0.15f, 0.04f)), new(1.2f, new(-0.21f, 0.04f)))),
-            new(RightLeg,
-                Target: Track.Of<Vector2f>(
-                    new(0f, new(0.1f, 0f)),
-                    new(0.6f, new(-0.1f, 0f), Cubic(new(-0.1334f, -0.0032f), new(-0.0666f, 0.0992f))),
-                    new(0.9f, new(0f, 0.096f), Cubic(new(0.0666f, 0.0992f), new(0.1334f, -0.0032f))),
-                    new(1.2f, new(0.1f, 0f)))),
-        ],
+        Joints = PersonClips.PersonWalk.Joints,
+        Limbs = [new(LeftArm, Target: Track.Constant(new Vector2f(0.5f, 0.12f))), .. PersonClips.PersonWalk.Limbs.Where(limb => limb.Limb != LeftArm)],
         Mounts = [new(LeftGrip, Track.Constant(new Vector3f(0f, -1.16f, 0f)))],
-        Contacts = [new(RightLeg, 0f, 0.6f, new(0.1f, 0f)), new(LeftLeg, 0.6f, 1.2f, new(0.3f, 0f))],
-        Travel = Track.Of<Vector2f>(
-            new(0f, new(0f, 0f)), new(1.2f, new(0.4f, 0f))),
+        Contacts = PersonClips.PersonWalk.Contacts,
+        Travel = PersonClips.PersonWalk.Travel,
     };
 }

@@ -60,7 +60,7 @@ public sealed class GameResources : IDisposable
         _catalog.DefineKind<EnemyType>("characters/enemies", readsJson: false);
         _catalog.DefineKind<WeaponDefinition>("weapons", readsJson: false);
         _catalog.DefineKind<SpellTuning>("gameplay");
-        _catalog.DefineKind<PlayerTuning>("gameplay");
+        _catalog.DefineKind<Traversal>("gameplay");
 
         _catalog.RequireFile<SpellTuning>("player-spells");
         _catalog.RequireFile<RenderMaterial2D>("falchion/blade");
@@ -163,7 +163,7 @@ public sealed class GameResources : IDisposable
 
         // Audio cues and gameplay tuning.
         SoundEffectCues.Register(this);
-        Register("player-tuning", static () => new PlayerTuning(), nameof(PlayerTuning));
+        Register("player-tuning", static () => new Traversal(), nameof(Traversal));
     }
 
     public void Dispose() => _catalog.Dispose();

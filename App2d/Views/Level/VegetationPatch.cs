@@ -298,7 +298,7 @@ public sealed class VegetationPatch
             for (var petal = 0; petal < 5; petal++)
             {
                 var angle = petal / 5f * MathF.Tau + flower.Phase;
-                yield return new([Disc(head + Vector2f.Direction(angle) * 5.2f * scale, 3.8f * scale, flower.Color)]);
+                yield return new([Disc(head + Vector2f.FromAngle(angle) * 5.2f * scale, 3.8f * scale, flower.Color)]);
             }
             yield return new([Disc(head, 3f * scale, FlowerCenterColor)]);
         }
@@ -341,7 +341,7 @@ public sealed class VegetationPatch
         for (var petal = 0; petal < 5; petal++)
         {
             var angle = petal / 5f * MathF.Tau + flower.Phase;
-            FillDisc(renderer, head + Vector2f.Direction(angle) * 5.2f * scale, 3.8f * scale, flower.Color);
+            FillDisc(renderer, head + Vector2f.FromAngle(angle) * 5.2f * scale, 3.8f * scale, flower.Color);
         }
         FillDisc(renderer, head, 3f * scale, FlowerCenterColor);
     }

@@ -7,35 +7,23 @@ namespace App2d.Core.Physics.Constraints;
 /// Keeps the second anchor on a line fixed in the first body. Suspension acts along that line;
 /// perpendicular motion is constrained, and the second body remains free to spin.
 /// </summary>
-public sealed class WheelJoint2D : IPhysicsConstraint2D
+public sealed class WheelJoint2D : AnchoredJoint2D, IPhysicsConstraint2D
 {
     private float _frequencyHertz = 6f, _dampingRatio = 0.7f, _restTranslation;
     private JointAxis2D _axial, _lateral;
     private SpringCoefficients2D _spring;
     private float _translation, _springImpulse, _lowerImpulse, _upperImpulse;
 
-    public WheelJoint2D(RigidBody2D first, RigidBody2D second, Vector2f firstLocalAnchor, Vector2f secondLocalAnchor, Vector2f firstLocalAxis)
+    public WheelJoint2D(RigidBody2D first, RigidBody2D second, Vector2f firstLocalAnchor, Vector2f secondLocalAnchor, Vector2f firstLocalAxis) : base(first, second, firstLocalAnchor, secondLocalAnchor)
     {
-        JointMath2D.Validate(first, second, firstLocalAnchor, secondLocalAnchor);
         Ensure.NonZero(firstLocalAxis);
-        First = first;
-        Second = second;
-        FirstLocalAnchor = firstLocalAnchor;
-        SecondLocalAnchor = secondLocalAnchor;
         FirstLocalAxis = Vector2f.Normalize(firstLocalAxis);
     }
 
-    public RigidBody2D First { get; }
-    public RigidBody2D Second { get; }
-    public Vector2f FirstLocalAnchor { get; }
-    public Vector2f SecondLocalAnchor { get; }
     public Vector2f FirstLocalAxis { get; }
-    public Vector2f FirstWorldAnchor => JointMath2D.Anchor(First, FirstLocalAnchor);
-    public Vector2f SecondWorldAnchor => JointMath2D.Anchor(Second, SecondLocalAnchor);
     public Vector2f WorldAxis => Vector2f.Normalize(First.Pose.TransformDirection(FirstLocalAxis));
     public float Translation => Vector2f.Dot(SecondWorldAnchor - FirstWorldAnchor, WorldAxis);
     public float LateralError => Vector2f.Dot(SecondWorldAnchor - FirstWorldAnchor, WorldAxis.PerpCcw);
-    public bool IsEnabled { get; set; } = true;
     public bool IsSpringEnabled { get; set; } = true;
     /// <summary>Allowed travel in world units along the guide axis, measured from coincident anchors.</summary>
     public Interval<float> TranslationLimits { get; set; } = Interval.Entire<float>();

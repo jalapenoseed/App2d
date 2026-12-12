@@ -46,16 +46,14 @@ public interface IVector2<TSelf, TReal> :
     static virtual TReal AngleRadians(TSelf value) => TReal.Atan2(value.Y, value.X);
 
     /// <summary>The unit vector at a finite angle, counter-clockwise from +X.</summary>
-    static virtual TSelf Direction(TReal radians)
+    static virtual TSelf FromAngle(TReal radians)
     {
         var (sin, cos) = TReal.SinCos(Ensure.Finite(radians));
         return TSelf.Create(cos, sin);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static virtual TSelf FromAngle(TReal radians) => TSelf.Direction(radians);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    static virtual TSelf FromAngleDegrees(TReal degrees) => TSelf.Direction(Angles.DegreesToRadians(degrees));
+    static virtual TSelf FromAngleDegrees(TReal degrees) => TSelf.FromAngle(Angles.DegreesToRadians(degrees));
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static virtual TSelf FromPolar(TReal radius, TReal radians) => new Polar<TReal>(radius, radians).ToCartesian<TSelf>();
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

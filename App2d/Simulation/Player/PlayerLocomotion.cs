@@ -529,7 +529,17 @@ public sealed partial class PlayerLocomotion
             return false;
         }
 
+        return NearestFloorGap(-0.01f, maximumGap) <= maximumGap;
+    }
+
+    /// <summary>
+    /// The smallest drop from the body's feet to the top of a floor under it, among drops from <paramref name="minimumGap"/>
+    /// to <paramref name="maximumGap"/>; infinity when there is none.
+    /// </summary>
+    private float NearestFloorGap(float minimumGap, float maximumGap)
+    {
         var bodyBounds = _body.WorldBounds;
+        var nearestGap = float.PositiveInfinity;
         QueryBodyBounds(ExpandedDown(bodyBounds, maximumGap));
         foreach (var collider in _queryResults)
         {
@@ -550,13 +560,13 @@ public sealed partial class PlayerLocomotion
             }
 
             var gap = bodyBounds.Bottom - otherBounds.Top;
-            if (gap >= -0.01f && gap <= maximumGap)
+            if (gap >= minimumGap && gap <= maximumGap && gap < nearestGap)
             {
-                return true;
+                nearestGap = gap;
             }
         }
 
-        return false;
+        return nearestGap;
     }
 
     private int GetBalanceDirection()
@@ -736,34 +746,8 @@ public sealed partial class PlayerLocomotion
             return false;
         }
 
-        var bodyBounds = _body.WorldBounds;
-        var nearestGap = float.PositiveInfinity;
-        QueryBodyBounds(ExpandedDown(bodyBounds, Metrics.LandingSnapDistance));
-        foreach (var collider in _queryResults)
-        {
-            if (collider.UserData is not RigidBody2D other)
-            {
-                continue;
-            }
-
-            if (!CanSupport(other) || !CanProbeFloorBounds(other))
-            {
-                continue;
-            }
-
-            var otherBounds = other.WorldBounds;
-            if (!otherBounds.IsFinite || !HasHorizontalSupport(bodyBounds, otherBounds))
-            {
-                continue;
-            }
-
-            var gap = bodyBounds.Bottom - otherBounds.Top;
-            if (gap > Metrics.GroundProbeDistance && gap <= Metrics.LandingSnapDistance && gap < nearestGap)
-            {
-                nearestGap = gap;
-            }
-        }
-
+        // Strictly beyond the ground probe: the next float up is the smallest gap that counts.
+        var nearestGap = NearestFloorGap(MathF.BitIncrement(Metrics.GroundProbeDistance), Metrics.LandingSnapDistance);
         if (!float.IsFinite(nearestGap))
         {
             return false;

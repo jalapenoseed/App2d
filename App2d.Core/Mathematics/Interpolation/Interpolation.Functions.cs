@@ -72,7 +72,7 @@ internal sealed class PolarInterpolation<TVector, TReal>(Interpolator<TReal, TRe
         var b = TVector.ToPolar(end);
         var firstAngle = a.Radius == TReal.Zero ? b.AngleRadians : a.AngleRadians;
         var secondAngle = b.Radius == TReal.Zero ? firstAngle : b.AngleRadians;
-        return TVector.Direction(Angle.Evaluate(firstAngle, secondAngle, time)) * Radius.Evaluate(a.Radius, b.Radius, time);
+        return TVector.FromAngle(Angle.Evaluate(firstAngle, secondAngle, time)) * Radius.Evaluate(a.Radius, b.Radius, time);
     }
 }
 
