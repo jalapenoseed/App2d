@@ -20,6 +20,7 @@ public sealed class Attack(EntityId2D attacker, Faction faction, HitLedger? ledg
     /// <summary>Which swing or shot this is. With a ledger, one sequence lands on each target once per <see cref="Group"/>, however long they touch.</summary>
     public int Sequence { get; set; }
     public string Group { get; set; } = "";
+    /// <summary>Zero permits contact and guard handling without applying damage.</summary>
     public int Damage { get; set; } = 1;
     public ImpactKind Impact { get; set; }
     /// <summary>The sound it makes when it lands, when it has one of its own.</summary>
@@ -180,12 +181,19 @@ public sealed class Combat(CollisionSystem2D collision, Combatants combatants)
         {
             target.OnBlocked(position);
         }
-        else
+        else if (attack.Damage != 0)
         {
             damaged = Damage(target, attack, position);
         }
 
         attack.Landed?.Invoke(new(attack, target, position, blocked, damaged));
+    }
+
+    /// <summary>Resolves damage from a charge already attached by an unblocked contact.</summary>
+    internal void DetonateOn(ICombatant target, Attack attack, Vector2f position)
+    {
+        if (target.IsAlive && target.Faction != attack.Faction && ReferenceEquals(Combatants.Find(target.Id), target))
+            Damage(target, attack, position);
     }
 
     private bool Damage(ICombatant target, Attack attack, Vector2f position)

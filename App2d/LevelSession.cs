@@ -217,10 +217,10 @@ internal sealed class LevelSession : IDisposable
     public void Advance(float deltaSeconds)
     {
         _level.Advance(deltaSeconds);
-        _enemies.Sync();
+        _spells.Advance(deltaSeconds);
+        _enemies.Sync(_spells);
         _contacts.Advance(deltaSeconds);
         _jumpCloud.Advance(deltaSeconds, _player.Position - new Vector2f(0, World.Setup.Traversal.PlayerColliderSize.Y * .5f));
-        _spells.Advance(deltaSeconds);
         if (Paused) World.Arsenal.Director.AdvancePresentation(deltaSeconds);
         _hero.Advance(deltaSeconds);
         _camera.Update(_player.Position, _player.LinearVelocity, _player.IsGrounded, deltaSeconds);

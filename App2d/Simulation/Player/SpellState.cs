@@ -1,3 +1,4 @@
+using App2d.Core;
 using System.Collections.Immutable;
 
 namespace App2d.Simulation.Player;
@@ -10,4 +11,11 @@ public readonly record struct SpellState(int Energy, int MaximumEnergy, int Shot
     public bool IsCastingBlast { get; init; }
     public float BlastProgress { get; init; }
     public ImmutableArray<ShotState> Blasts { get; init; } = [];
+    public int StickyBlastCost { get; init; }
+    public bool IsCastingStickyBlast { get; init; }
+    public float StickyBlastProgress { get; init; }
+    public ImmutableArray<ShotState> StickyBlasts { get; init; } = [];
+    public ImmutableArray<StickyChargeState> StickyCharges { get; init; } = [];
 }
+
+public readonly record struct StickyChargeState(EntityId2D TargetId, Vector2f Position, float FuseProgress);

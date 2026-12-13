@@ -7,6 +7,7 @@ namespace App2d.Tests.Game.Simulation;
 public sealed class SpellCastingTests
 {
     private static readonly PlayerCommand Blast = new() { BlastHeld = true };
+    private static readonly PlayerCommand StickyBlast = new() { StickyBlastHeld = true };
     private static readonly PlayerCommand Heal = new() { HealHeld = true };
     private const int CastTicks = 8;
 
@@ -80,6 +81,74 @@ public sealed class SpellCastingTests
         Assert.Equal(1, impacts);
         Assert.Empty(world.Player.CaptureState().Spells.Blasts);
         Assert.Equal(60, world.Player.CaptureState().Spells.Energy);
+    }
+
+    [Fact]
+    public void StickyBlastWaitsItsFullFuseAndDetonatesWhereTheTargetMoved()
+    {
+        using var world = Arena(enemySide: 1);
+        var enemy = Assert.Single(world.Level.Enemies.All);
+        var startingHealth = enemy.Health.Current;
+        var fired = 0;
+        var spells = world.Player.CaptureState().Spells;
+        for (var tick = 0; tick < 120 && spells.StickyCharges.IsEmpty; tick++)
+        {
+            world.Step(StickyBlast);
+            fired += world.Events.OfType<StickyBlastFired>().Count();
+            spells = world.Player.CaptureState().Spells;
+        }
+
+        Assert.Equal(1, fired);
+        Assert.Equal(60, spells.Energy);
+        Assert.Empty(spells.StickyBlasts);
+        var charge = Assert.Single(spells.StickyCharges);
+        Assert.Equal(enemy.Id, charge.TargetId);
+        Assert.Equal(0f, charge.FuseProgress);
+        Assert.Equal(startingHealth, enemy.Health.Current);
+
+        var localPoint = enemy.Body.Pose.InverseTransformPoint(charge.Position);
+        enemy.Body.Position += new Vector2f(300, 0);
+        for (var tick = 1; tick < 180; tick++)
+        {
+            world.Step(StickyBlast);
+            Assert.DoesNotContain(world.Events, e => e is StickyBlastDetonated);
+            Assert.Equal(startingHealth, enemy.Health.Current);
+        }
+
+        var armed = Assert.Single(world.Player.CaptureState().Spells.StickyCharges);
+        Assert.Equal(enemy.Body.Pose.TransformPoint(localPoint), armed.Position);
+        Assert.NotEqual(charge.Position, armed.Position);
+
+        world.Step(StickyBlast);
+
+        var burst = Assert.Single(world.Events.OfType<StickyBlastDetonated>());
+        Assert.Equal(enemy.Id, burst.TargetId);
+        Assert.Equal(enemy.Body.Pose.TransformPoint(localPoint), burst.Position);
+        Assert.Equal(Math.Max(0, startingHealth - world.Setup.Spells.StickyBlastDamage), enemy.Health.Current);
+        Assert.Equal(enemy.Id, Assert.Single(world.Events.OfType<DamageDealt>()).Damage.TargetId);
+        Assert.Empty(world.Player.CaptureState().Spells.StickyCharges);
+
+        world.Step(StickyBlast);
+        Assert.DoesNotContain(world.Events, e => e is StickyBlastDetonated or StickyBlastFired);
+    }
+
+    [Fact]
+    public void StickyBlastFizzlesOnTerrainWithoutArming()
+    {
+        using var world = Arena(enemySide: 1, wall: true);
+        var enemy = Assert.Single(world.Level.Enemies.All);
+        var fizzles = 0;
+        const int ticks = 90;
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            world.Step(StickyBlast);
+            fizzles += world.Events.OfType<StickyBlastFizzled>().Count();
+            Assert.Empty(world.Player.CaptureState().Spells.StickyCharges);
+        }
+
+        Assert.Equal(1, fizzles);
+        Assert.Equal(enemy.Health.Maximum, enemy.Health.Current);
+        Assert.Empty(world.Player.CaptureState().Spells.StickyBlasts);
     }
 
     [Theory]

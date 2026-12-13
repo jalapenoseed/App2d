@@ -10,6 +10,24 @@ namespace App2d.Tests.Rendering;
 public sealed class RenderEffectPipelineTests
 {
     [Fact]
+    public void PosedMeshEffectsComposePositionAndColorBeforeSubmission()
+    {
+        var mesh = new LayeredMesh(3);
+        mesh.Layer = 4;
+        mesh.Triangle(new Vector3f(0, 0, 1), new(2, 0, 2), new(0, 2, 3), Color4b.Blue);
+        var originalVersion = mesh.Version;
+
+        mesh.ApplyVertexEffects([new ShiftX(), new TintShiftedVertices()], 2);
+
+        Assert.Equal(new Vector3f(2, 0, 1), mesh.Min);
+        Assert.Equal(new Vector3f(4, 2, 3), mesh.Max);
+        Assert.Equal(Color4b.Blue, mesh.Vertices[0].Color);
+        Assert.Equal(Color4b.Orange, mesh.Vertices[1].Color);
+        Assert.Equal(4f, mesh.Vertices[1].Layer);
+        Assert.True(mesh.Version > originalVersion);
+    }
+
+    [Fact]
     public void TwoDrawsShareLocalMarkingsAndComposeVertexEffectsBeforePlacement()
     {
         using var graphics = new GraphicsTestContext();
@@ -48,6 +66,18 @@ public sealed class RenderEffectPipelineTests
     private sealed record DoubleX : VertexEffect2D
     {
         public override Vector2f Deform(Vector2f point, float time) => new(2 * point.X, point.Y);
+    }
+
+    private sealed record ShiftX : MeshVertexEffect2D
+    {
+        public override LayeredVertex Apply(LayeredVertex vertex, float time) =>
+            vertex with { Position = vertex.Position + new Vector3f(time, 0, 0) };
+    }
+
+    private sealed record TintShiftedVertices : MeshVertexEffect2D
+    {
+        public override LayeredVertex Apply(LayeredVertex vertex, float time) =>
+            vertex.Position.X > time ? vertex with { Color = Color4b.Orange } : vertex;
     }
 
     private sealed record RightHalf : MarkingEffect2D

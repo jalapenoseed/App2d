@@ -9,6 +9,7 @@ using App2d.Simulation.Enemies;
 using App2d.Simulation.Level;
 using App2d.Views.Audio;
 using App2d.Views.Hero;
+using System.Collections.Immutable;
 
 namespace App2d.Views.Combat;
 
@@ -43,7 +44,7 @@ public sealed class EnemiesView(Scene2D scene, TextureCache2D textures, ISoundEf
     }, cue.Position);
 
     /// <summary>Brings every enemy's drawing up to date with it. An enemy gets its drawing the first time it is seen playing.</summary>
-    public void Sync()
+    public void Sync(SpellView? spells = null)
     {
         // By index: the list is seen through its interface, where a foreach would allocate an enumerator every frame.
         var all = enemies.All;
@@ -60,7 +61,7 @@ public sealed class EnemiesView(Scene2D scene, TextureCache2D textures, ISoundEf
                 _views.Add(enemy, view = new(scene, textures));
             }
 
-            view.Update(enemy, _hitstop.Sample(enemy));
+            view.Update(enemy, _hitstop.Sample(enemy), spells?.StickyHeatOn(enemy.Id) ?? 0);
         }
     }
 
@@ -81,6 +82,8 @@ public sealed class EnemiesView(Scene2D scene, TextureCache2D textures, ISoundEf
         private readonly Scene2D _scene;
         private readonly CharacterVisual2D _visual;
         private readonly ShotViews _shots;
+        private ImmutableArray<MeshVertexEffect2D> _heatEffects;
+        private StickyHeat? _heat;
 
         public View(Scene2D scene, TextureCache2D textures)
         {
@@ -90,7 +93,7 @@ public sealed class EnemiesView(Scene2D scene, TextureCache2D textures, ISoundEf
             scene.Add(_visual, DrawLayers.Enemies);
         }
 
-        public void Update(Enemy enemy, CharacterPose pose)
+        public void Update(Enemy enemy, CharacterPose pose, float heat)
         {
             _visual.IsVisible = enemy.IsEnabled;
             _shots.Update(enemy.Shots, enemy.IsEnabled);
@@ -98,12 +101,41 @@ public sealed class EnemiesView(Scene2D scene, TextureCache2D textures, ISoundEf
             _visual.Pose = pose;
             _visual.Drawn.Clear();
             enemy.Character.AppendDrawn(_visual.Drawn, pose);
+            if (heat > 0)
+            {
+                if (_heat is null) _heatEffects = [_heat = new()];
+                _heat.Strength = heat;
+                _visual.VertexEffects = _heatEffects;
+            }
+            else
+            {
+                _visual.VertexEffects = [];
+            }
         }
 
         public void Dispose()
         {
             _scene.Remove(_visual);
             _shots.Dispose();
+        }
+    }
+
+    private sealed record StickyHeat : MeshVertexEffect2D
+    {
+        private static readonly WaveEffect2D Wave = new(new(.09f, 0), new(.7f, 2.5f), 24);
+        public float Strength { get; set; }
+
+        public override LayeredVertex Apply(LayeredVertex vertex, float time)
+        {
+            var point = vertex.Position.XY;
+            var phase = MathF.Sin(point.Y * 3.7f - time * 17f) * .5f + .5f;
+            var heat = Color4b.Lerp(new(244, 57, 28), new(255, 205, 70), phase);
+            heat.A = vertex.Color.A;
+            return vertex with
+            {
+                Position = new(Vector2f.Lerp(point, Wave.Deform(point, time), Strength), vertex.Position.Z),
+                Color = Color4b.Lerp(vertex.Color, heat, .8f * Strength)
+            };
         }
     }
 }

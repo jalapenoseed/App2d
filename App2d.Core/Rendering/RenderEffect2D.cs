@@ -32,6 +32,12 @@ public abstract record VertexEffect2D : RenderEffect2D
     public abstract Vector2f Deform(Vector2f point, float time);
 }
 
+/// <summary>A runtime effect on emitted character vertices in posed character-local space before GPU submission.</summary>
+public abstract record MeshVertexEffect2D : RenderEffect2D
+{
+    public abstract LayeredVertex Apply(LayeredVertex vertex, float time);
+}
+
 /// <summary>A colored convex shape in the artwork's own coordinates.</summary>
 [method: JsonConstructor]
 public sealed record PaintPatch(string Fill, ConvexShape2D Shape) : IValidatable

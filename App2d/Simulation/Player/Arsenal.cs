@@ -48,12 +48,13 @@ public sealed partial class Arsenal
             hero, Throw, Director.PoseForHit);
         // Arrows and what is thrown fly together; each launch says what it is.
         _shots = new(ids, collision, ownerBody.EntityId, worldLayer, hero.WorldUnitsPerModelUnit,
-            (position, pointed) => Publish(new ShotLanded(position, pointed)));
+            (position, pointed, _) => Publish(new ShotLanded(position, pointed)));
         _bow = new((from, facing) => _shots.Launch(Launched(WeaponId.Bow), ownerBody.Position, from, facing), bowLaunchPoint, _spellPosition,
             spells.ShotChargeSeconds, spells.ShotRecoverySeconds, () => SpendEnergy(spells.ShotCost),
             Director.ResetContact, Publish);
         _blasts = new(ids, collision, ownerBody.EntityId, worldLayer, hero.WorldUnitsPerModelUnit,
-            (position, _) => Publish(new EnergyBlastImpact(position)));
+            (position, _, _) => Publish(new EnergyBlastImpact(position)));
+        _stickyBlasts = new(ids, collision, ownerBody.EntityId, ownerFaction, worldLayer, hero, _spellTuning, Publish);
         _blastLaunchPoint = hero.BlastLaunchPoint();
         BindEquipment();
     }
@@ -114,6 +115,7 @@ public sealed partial class Arsenal
         _melee.AppendActiveHitboxes(_hitboxes);
         _shots.AppendActiveHitboxes(_hitboxes);
         _blasts.AppendActiveHitboxes(_hitboxes);
+        _stickyBlasts.Shots.AppendActiveHitboxes(_hitboxes);
         return _hitboxes;
     }
 
@@ -143,6 +145,7 @@ public sealed partial class Arsenal
         _melee.UpdateAfterPhysics(deltaSeconds, facing);
         _bow.UpdateAfterPhysics(deltaSeconds, facing);
         _blasts.Update(deltaSeconds);
+        _stickyBlasts.Shots.Update(deltaSeconds);
         if (_cast != Cast.None) _castElapsed += deltaSeconds;
         SyncPose(deltaSeconds, facing);
     }
@@ -153,6 +156,7 @@ public sealed partial class Arsenal
         _bow.Reset();
         _shots.Reset();
         _blasts.Reset();
+        _stickyBlasts.Reset();
         _shieldHeld = false;
         IsGuarding = false;
         DisableGuard();

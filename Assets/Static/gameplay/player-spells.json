@@ -6,6 +6,10 @@
   "healCost": 30,
   "blastCost": 30,
   "blastSeconds": 0.6,
+  "stickyBlastCost": 30,
+  "stickyBlastCastSeconds": 0.35,
+  "stickyBlastFuseSeconds": 1.5,
+  "stickyBlastDamage": 4,
   "healSeconds": 1.0,
   "healFraction": 0.2
 }

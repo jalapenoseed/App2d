@@ -42,6 +42,21 @@ public sealed class TriangleMeshBuilder3D<TVertex, TMaterial, TFactory> where TF
         Version++;
         return vertices;
     }
+
+    internal void TransformVertices(Func<TVertex, TVertex> transform, Func<TVertex, Vector3f> position)
+    {
+        Version++;
+        Min = new(float.PositiveInfinity);
+        Max = new(float.NegativeInfinity);
+        for (var i = 0; i < Count; i++)
+        {
+            var vertex = transform(_vertices[i]);
+            var point = position(vertex);
+            _vertices[i] = vertex;
+            Min = Vector3f.Min(Min, point);
+            Max = Vector3f.Max(Max, point);
+        }
+    }
     public int Count { get; private set; }
     public int TriangleCount => Count / 3;
     public Vector3f Min { get; private set; }

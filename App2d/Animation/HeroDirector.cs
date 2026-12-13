@@ -135,9 +135,10 @@ public sealed partial class HeroDirector(HeroMoves moves, float worldUnitsPerMod
 
         var action = state.Action;
         var previous = State.Action;
-        if (state.Spells.IsCastingBlast)
+        if (state.Spells.IsCastingBlast || state.Spells.IsCastingStickyBlast)
         {
-            Animator.FollowAction(moves.Action(HeroCombat.EnergyBlast), state.Spells.BlastProgress);
+            var progress = state.Spells.IsCastingBlast ? state.Spells.BlastProgress : state.Spells.StickyBlastProgress;
+            Animator.FollowAction(moves.Action(HeroCombat.EnergyBlast), progress);
             _recovery = null;
             return;
         }

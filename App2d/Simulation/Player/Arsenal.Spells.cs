@@ -4,12 +4,13 @@ namespace App2d.Simulation.Player;
 
 public sealed partial class Arsenal
 {
-    private enum Cast { None, Heal, Blast }
+    private enum Cast { None, Heal, Blast, StickyBlast }
 
     private readonly Health _spellHealth;
     private readonly SpellTuning _spellTuning;
     private readonly Func<Vector2f> _spellPosition;
     private readonly PlayerShots _blasts;
+    private readonly StickyBlasts _stickyBlasts;
     private readonly Vector2f _blastLaunchPoint;
     private int _energy;
     private double _energyRecharge;
@@ -26,12 +27,17 @@ public sealed partial class Arsenal
         BlastCost = _spellTuning.BlastCost,
         IsCastingBlast = _cast == Cast.Blast,
         BlastProgress = _cast == Cast.Blast ? _castElapsed / _spellTuning.BlastSeconds : 0,
-        Blasts = _blasts.Capture()
+        Blasts = _blasts.Capture(),
+        StickyBlastCost = _spellTuning.StickyBlastCost,
+        IsCastingStickyBlast = _cast == Cast.StickyBlast,
+        StickyBlastProgress = _cast == Cast.StickyBlast ? _castElapsed / _spellTuning.StickyBlastCastSeconds : 0,
+        StickyBlasts = _stickyBlasts.Shots.Capture(),
+        StickyCharges = _stickyBlasts.Capture()
     };
 
-    public void SetHealInput(bool healHeld, bool canHeal) => SetSpellInput(healHeld, false, canHeal);
+    public void SetHealInput(bool healHeld, bool canHeal) => SetSpellInput(healHeld, false, false, canHeal);
 
-    internal void SetSpellInput(bool healHeld, bool blastPressed, bool canCast)
+    internal void SetSpellInput(bool healHeld, bool blastPressed, bool stickyBlastPressed, bool canCast)
     {
         if (!healHeld) _healNeedsRelease = false;
         if (!canCast || (_cast == Cast.Heal && !healHeld)) CancelCast();
@@ -40,6 +46,10 @@ public sealed partial class Arsenal
         if (blastPressed && _energy >= _spellTuning.BlastCost)
         {
             _cast = Cast.Blast;
+        }
+        else if (stickyBlastPressed && _energy >= _spellTuning.StickyBlastCost)
+        {
+            _cast = Cast.StickyBlast;
         }
         else if (healHeld && !_healNeedsRelease && _energy >= _spellTuning.HealCost && _spellHealth.Current < _spellHealth.Maximum)
         {
@@ -81,15 +91,21 @@ public sealed partial class Arsenal
         _energyRecharge -= restored;
     }
 
+    internal void ResolveStickyBlasts(Combat.Combat combat, float dt) => _stickyBlasts.DetonateDueCharges(combat, dt);
+
     // Resolve incoming damage first so a hit on the release tick can still interrupt the spell.
     internal void ResolveCast(float facing)
     {
         if (_cast == Cast.None) return;
-        var healing = _cast == Cast.Heal;
-        var duration = healing ? _spellTuning.HealSeconds : _spellTuning.BlastSeconds;
+        var cast = _cast;
+        var (duration, cost) = cast switch
+        {
+            Cast.Heal => (_spellTuning.HealSeconds, _spellTuning.HealCost),
+            Cast.Blast => (_spellTuning.BlastSeconds, _spellTuning.BlastCost),
+            _ => (_spellTuning.StickyBlastCastSeconds, _spellTuning.StickyBlastCost)
+        };
         if (_castElapsed + .000001f < duration) return;
-        if (!_spellHealth.IsAlive || (healing && _spellHealth.Current >= _spellHealth.Maximum) ||
-            !SpendEnergy(healing ? _spellTuning.HealCost : _spellTuning.BlastCost))
+        if (!_spellHealth.IsAlive || (cast == Cast.Heal && _spellHealth.Current >= _spellHealth.Maximum) || !SpendEnergy(cost))
         {
             CancelCast();
             return;
@@ -98,7 +114,7 @@ public sealed partial class Arsenal
         _cast = Cast.None;
         _castElapsed = 0;
         var owner = _spellPosition();
-        if (healing)
+        if (cast == Cast.Heal)
         {
             var amount = _spellHealth.Heal(Math.Max(1, (int)MathF.Round(_spellHealth.Maximum * _spellTuning.HealFraction)));
             Publish(new HealCompleted(owner, amount));
@@ -106,8 +122,15 @@ public sealed partial class Arsenal
         else
         {
             var from = owner + new Vector2f(facing * _blastLaunchPoint.X, _blastLaunchPoint.Y);
-            Publish(new EnergyBlastFired(from));
-            _blasts.Launch(_hero.BlastProjectile, owner, from, facing);
+            if (cast == Cast.Blast)
+            {
+                Publish(new EnergyBlastFired(from));
+                _blasts.Launch(_hero.BlastProjectile, owner, from, facing);
+            }
+            else
+            {
+                _stickyBlasts.Launch(owner, from, facing);
+            }
         }
     }
 }

@@ -4,6 +4,7 @@ using App2d.Core.Geometry.Shapes;
 using App2d.Core.Mathematics.Transforms;
 using App2d.Core.Validation;
 using Microsoft.Xna.Framework.Graphics;
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using XVector2 = Microsoft.Xna.Framework.Vector2;
 using XVector3 = Microsoft.Xna.Framework.Vector3;
@@ -85,6 +86,17 @@ public sealed class LayeredMesh(int initialCapacity = 32768)
     public int TriangleCount => _geometry.TriangleCount;
     public Vector3f Min => _geometry.Min;
     public Vector3f Max => _geometry.Max;
+
+    internal void ApplyVertexEffects(ImmutableArray<MeshVertexEffect2D> effects, float time)
+    {
+        if (effects.IsDefaultOrEmpty || Count == 0) return;
+
+        _geometry.TransformVertices(vertex =>
+        {
+            foreach (var effect in effects.AsSpan()) vertex = effect.Apply(vertex, time);
+            return vertex;
+        }, static vertex => vertex.Position);
+    }
 
     /// <summary>Colours one freshly emitted fill or stroke along its local up axis, including the sides of wide strokes.</summary>
     internal void ApplyGradient(int first, RenderMaterial2D material, Color4b top, Vector3f up)

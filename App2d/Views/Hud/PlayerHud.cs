@@ -78,14 +78,15 @@ public static class PlayerHud
 
         DrawWeapon(left + 12, "LT/F", player.Weapons.Left);
         DrawWeapon(left + 182, "RT/Q", player.Weapons.Right);
-        DrawSpell(left + 12, "X/C  BLAST", spells.Energy >= spells.BlastCost, spells.BlastProgress);
-        DrawSpell(left + 182, "B/R  HEAL", spells.Energy >= spells.HealCost && currentHealth < maximumHealth, spells.HealProgress);
+        DrawSpell(left + 12, "X/C BLAST", spells.Energy >= spells.BlastCost, spells.BlastProgress);
+        DrawSpell(left + 124, "Y/V STICKY", spells.Energy >= spells.StickyBlastCost, spells.StickyBlastProgress);
+        DrawSpell(left + 236, "B/R HEAL", spells.Energy >= spells.HealCost && currentHealth < maximumHealth, spells.HealProgress);
 
         void DrawSpell(float x, string label, bool ready, float progress)
         {
-            renderer.DrawScreenText(label, new(x, energyTop + 89), ready ? GameUiTheme.Text : GameUiTheme.DisabledText, .78f);
+            renderer.DrawScreenText(label, new(x, energyTop + 89), ready ? GameUiTheme.Text : GameUiTheme.DisabledText, .65f);
             if (progress > 0)
-                renderer.DrawScreenRoundedRectangle(new(x, energyTop + 92, x + 145 * progress, energyTop + 95), 1, accentColor);
+                renderer.DrawScreenRoundedRectangle(new(x, energyTop + 92, x + 96 * progress, energyTop + 95), 1, accentColor);
         }
 
         void DrawWeapon(float x, string keys, WeaponId weapon)

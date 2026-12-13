@@ -33,6 +33,7 @@ public sealed partial class Renderer2D
         // Device pixels per character unit, so round pieces are cut only as fine as they will be seen.
         _characterMesh.PixelsPerUnit = MathF.Sqrt(MathF.Abs(localToDevice.GetDeterminant()));
         AttachmentPainter.Paint(_characterMesh, pose.Posed, CollectionsMarshal.AsSpan(character.Drawn), _effectTime);
+        _characterMesh.ApplyVertexEffects(character.VertexEffects, _effectTime);
         var world = LayeredMeshRenderer.ToXnaMatrix(localToDevice);
         var projection = LayeredMeshRenderer.DeviceProjection(_device.Viewport.Width, _device.Viewport.Height);
         LayeredMesh? swoosh = null;

@@ -10,7 +10,9 @@ namespace App2d.Cast;
 internal static class FalchionAssets
 {
     public const string Key = "weapons/falchion";
-    private const string Grip = "falchion/grip", Guard = "falchion/guard", Blade = "falchion/blade";
+    private const string Grip = "falchion/grip";
+    private const string Guard = "falchion/guard";
+    private const string Blade = "falchion/blade";
     private static readonly Rectangle2D GripShape = Rectangle2D.Create(new(-.13f, -.03f), new(.1f, .03f));
     private static readonly SimplePolygon2D BladeShape = SimplePolygon2D.Create([
         new(.12f, -.04f), new(.61f, -.09f), new(.78f, -.06f), new(.85f, .09f), new(.67f, .04f), new(.14f, .04f)]);

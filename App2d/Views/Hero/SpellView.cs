@@ -1,4 +1,6 @@
+using App2d.Core;
 using App2d.Core.Audio;
+using App2d.Core.Geometry.Shapes;
 using App2d.Core.Mathematics.Transforms;
 using App2d.Rendering;
 using App2d.Simulation.Player;
@@ -9,6 +11,11 @@ namespace App2d.Views.Hero;
 /// <summary>Deliberately simple cast art. All completion cues come from confirmed simulation events.</summary>
 public sealed class SpellView(ISoundEffectSink2D<SoundEffect> sounds) : IDisposable
 {
+    private const float ExplosionSeconds = .42f;
+    private const float FizzleSeconds = .16f;
+    private static readonly Circle2D Disk = Circle2D.Create(1);
+    private readonly record struct FireBurst(Vector2f Position, EntityId2D Target, float Remaining);
+    private readonly List<FireBurst> _fireBursts = [];
     private PlayerState _state;
     private SoundEffectVoice2D _healVoice;
     private bool _healing;
@@ -30,6 +37,16 @@ public sealed class SpellView(ISoundEffectSink2D<SoundEffect> sounds) : IDisposa
                     _blastImpact = .16f;
                     _impactPosition = impact.Position;
                     sounds.PlayAt(SoundEffect.FireballImpact, impact.Position);
+                    break;
+                case StickyBlastFired fired:
+                    sounds.PlayAt(SoundEffect.FireballLaunch, fired.Position);
+                    break;
+                case StickyBlastFizzled fizzle:
+                    _fireBursts.Add(new(fizzle.Position, default, FizzleSeconds));
+                    break;
+                case StickyBlastDetonated detonation:
+                    _fireBursts.Add(new(detonation.Position, detonation.TargetId, ExplosionSeconds));
+                    sounds.PlayAt(SoundEffect.FireballImpact, detonation.Position);
                     break;
                 case HealStarted:
                     StopHeal();
@@ -69,6 +86,12 @@ public sealed class SpellView(ISoundEffectSink2D<SoundEffect> sounds) : IDisposa
         _pulse = Math.Max(0, _pulse - dt);
         _cancel = Math.Max(0, _cancel - dt);
         _blastImpact = Math.Max(0, _blastImpact - dt);
+        for (var i = _fireBursts.Count - 1; i >= 0; i--)
+        {
+            var burst = _fireBursts[i];
+            if (burst.Remaining <= dt) _fireBursts.RemoveAt(i);
+            else _fireBursts[i] = burst with { Remaining = burst.Remaining - dt };
+        }
         if (_healing)
         {
             if (!_healVoice.IsPlaying)
@@ -105,6 +128,7 @@ public sealed class SpellView(ISoundEffectSink2D<SoundEffect> sounds) : IDisposa
             var fade = _blastImpact / .16f;
             renderer.DrawWorldCircle(_impactPosition, float.Lerp(18, 6, fade), new Color4b(173, 198, 255, (int)(245 * fade)), 2);
         }
+        DrawStickyBlast(renderer, spells);
         if (_state.Spells.IsHealing)
         {
             var p = Realf.Clamp01(_state.Spells.HealProgress);
@@ -129,6 +153,91 @@ public sealed class SpellView(ISoundEffectSink2D<SoundEffect> sounds) : IDisposa
                 new Color4b(124, 177, 200, (int)(140 * _cancel / .18f)), 1f);
         }
     }
+
+    public float StickyHeatOn(EntityId2D target)
+    {
+        var heat = 0f;
+        var charges = _state.Spells.StickyCharges;
+        if (!charges.IsDefaultOrEmpty)
+        {
+            foreach (var charge in charges)
+                if (charge.TargetId == target) heat = MathF.Max(heat, .24f + .52f * charge.FuseProgress);
+        }
+        foreach (var burst in _fireBursts)
+            if (burst.Target == target) heat = MathF.Max(heat, burst.Remaining / ExplosionSeconds);
+        return heat;
+    }
+
+    private void DrawStickyBlast(Renderer2D renderer, SpellState spells)
+    {
+        if (spells.IsCastingStickyBlast)
+        {
+            var progress = spells.StickyBlastProgress;
+            var center = _state.Pose.TransformPoint(new(7 + 9 * progress, 8));
+            DrawEmber(renderer, center, 3 + 5 * progress);
+        }
+        if (!spells.StickyBlasts.IsDefaultOrEmpty)
+        {
+            foreach (var shot in spells.StickyBlasts)
+            {
+                var tail = shot.Position - new Vector2f(MathF.Sign(shot.Velocity.X) * 16, 0);
+                renderer.DrawWorldSegment(tail, shot.Position, new Color4b(247, 96, 40, 190), 4);
+                DrawEmber(renderer, shot.Position, 7);
+            }
+        }
+        if (!spells.StickyCharges.IsDefaultOrEmpty)
+        {
+            foreach (var charge in spells.StickyCharges)
+            {
+                var progress = charge.FuseProgress;
+                var pulse = .5f + .5f * MathF.Cos(MathF.Tau * (progress + 5 * progress * progress));
+                var radius = 6 + 3 * progress + 2 * pulse;
+                renderer.DrawWorldCircle(charge.Position, radius + 3, new Color4b(255, 106, 37, (int)(95 + 100 * pulse)), 1.5f);
+                DrawEmber(renderer, charge.Position, radius);
+            }
+        }
+        foreach (var burst in _fireBursts)
+        {
+            if (burst.Target.IsValid) DrawExplosion(renderer, burst.Position, 1 - burst.Remaining / ExplosionSeconds);
+            else
+            {
+                var fade = burst.Remaining / FizzleSeconds;
+                DrawDisk(renderer, burst.Position, float.Lerp(12, 4, fade), new Color4b(255, 125, 43, (int)(185 * fade)));
+            }
+        }
+    }
+
+    private static void DrawEmber(Renderer2D renderer, Vector2f center, float radius)
+    {
+        DrawDisk(renderer, center, radius + 1.5f, new Color4b(113, 29, 26));
+        DrawDisk(renderer, center, radius, new Color4b(246, 82, 30));
+        DrawDisk(renderer, center + new Vector2f(0, radius * .18f), radius * .61f, new Color4b(255, 194, 58));
+        DrawDisk(renderer, center + new Vector2f(-radius * .15f, radius * .27f), radius * .25f, new Color4b(255, 246, 171));
+    }
+
+    private static void DrawExplosion(Renderer2D renderer, Vector2f center, float progress)
+    {
+        var expansion = 1 - (1 - progress) * (1 - progress);
+        var fade = 1 - progress;
+        renderer.DrawWorldCircle(center, 15 + 54 * expansion, new Color4b(255, 146, 50, (int)(210 * fade)), 1 + 2 * fade);
+        DrawDisk(renderer, center, 14 + 23 * expansion, new Color4b(179, 40, 28, (int)(225 * fade)));
+        for (var i = 0; i < 8; i++)
+        {
+            var angle = (i + .25f) * MathF.Tau / 8;
+            var direction = Vector2f.FromPolar(1, angle);
+            var puff = center + direction * (10 + (i % 2 == 0 ? 24 : 33) * expansion);
+            var radius = (i % 2 == 0 ? 13 : 10) * (.7f + .5f * expansion);
+            DrawDisk(renderer, puff, radius, new Color4b(255, 78, 29, (int)(253 * fade)));
+            DrawDisk(renderer, puff - direction * (radius * .28f), radius * .62f, new Color4b(255, 164, 42, (int)(245 * fade)));
+            var spark = center + direction * (16 + 49 * progress);
+            DrawDisk(renderer, spark, 1.2f + 2 * fade, new Color4b(255, 224, 100, (int)(240 * fade)));
+        }
+        DrawDisk(renderer, center, 8 + 18 * expansion, new Color4b(255, 206, 70, (int)(255 * fade * fade)));
+        DrawDisk(renderer, center, 4 + 10 * expansion, new Color4b(255, 250, 192, (int)(255 * fade * fade)));
+    }
+
+    private static void DrawDisk(Renderer2D renderer, Vector2f center, float radius, Color4b color) =>
+        renderer.DrawShape(Disk, Similarity2D.FromTranslation(center).WithScale(radius), fillColor: color);
 
     private static void DrawLightningOrb(Renderer2D renderer, Similarity2D orb)
     {
@@ -155,6 +264,7 @@ public sealed class SpellView(ISoundEffectSink2D<SoundEffect> sounds) : IDisposa
     {
         StopHeal();
         _state = default;
+        _fireBursts.Clear();
         _pulse = _cancel = _blastImpact = 0;
     }
     public void Dispose() => Reset();

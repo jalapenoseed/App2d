@@ -12,10 +12,11 @@ namespace App2d.Simulation.Player;
 /// <paramref name="scale"/> world units each. One that lands, or cannot leave because a wall is in the way, is reported with
 /// where and whether it was pointed.
 /// </summary>
-internal sealed class PlayerShots(EntityIdAllocator2D ids, CollisionSystem2D collision, EntityId2D owner, CollisionMask worldLayer, float scale, Action<Vector2f, bool> landed)
+internal sealed class PlayerShots(EntityIdAllocator2D ids, CollisionSystem2D collision, EntityId2D owner, CollisionMask worldLayer, float scale, Action<Vector2f, bool, AttackLanding?> landed)
 {
     private readonly EntityIdSequence2D _ids = new(ids, 1 << 20);
-    private readonly Shots _shots = new(collision, owner, Faction.Player, static (shot, _) => new(shot.Velocity.X < 0 ? -450f : 450f, 140f), (shot, _) => landed(shot.Position, shot.Pointed));
+    private readonly Shots _shots = new(collision, owner, Faction.Player, static (shot, _) => new(shot.Velocity.X < 0 ? -450f : 450f, 140f),
+        (shot, contact) => landed(shot.Position, shot.Pointed, contact));
     private readonly List<CollisionOverlap2D> _overlaps = [];
 
     /// <summary>The shots in flight, oldest first.</summary>
@@ -59,7 +60,7 @@ internal sealed class PlayerShots(EntityIdAllocator2D ids, CollisionSystem2D col
         var reachPose = Similarity2D.FromTranslation(owner + new Vector2f(offset.X * .5f, offset.Y));
         if (collision.Overlap(reach, reachPose, _overlaps, worldLayer, includeSensors: false) > 0)
         {
-            landed(origin, projectile.Pointed);
+            landed(origin, projectile.Pointed, null);
             return;
         }
 

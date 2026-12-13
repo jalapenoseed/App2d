@@ -42,3 +42,6 @@ public sealed record HealCancelled(Vector2f Position) : WeaponEvent(Position);
 public sealed record HealCompleted(Vector2f Position, int Amount) : WeaponEvent(Position);
 public sealed record EnergyBlastFired(Vector2f Position) : WeaponEvent(Position);
 public sealed record EnergyBlastImpact(Vector2f Position) : WeaponEvent(Position);
+public sealed record StickyBlastFired(Vector2f Position) : WeaponEvent(Position);
+public sealed record StickyBlastFizzled(Vector2f Position) : WeaponEvent(Position);
+public sealed record StickyBlastDetonated(Vector2f Position, EntityId2D TargetId) : WeaponEvent(Position);

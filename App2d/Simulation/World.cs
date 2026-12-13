@@ -254,6 +254,8 @@ public sealed class World : IDisposable
 
         // Everything is where it ends this tick: weapons swung, enemies posed, shots flown. Now who hit whom.
         Level.Enemies.AdvanceShots();
+        // Settle fuses before new projectile contacts so a charge gets its full fuse on the target.
+        Arsenal.ResolveStickyBlasts(Combat, TickSeconds);
         Combat.Resolve();
         Player.BounceFromDownAttack();
         if (!Player.DownAttackBouncedThisFrame && Level.TryGetSpikeSource(Player.Body.WorldBounds, out var sourceX))

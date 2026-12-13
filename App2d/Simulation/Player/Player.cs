@@ -168,7 +168,8 @@ public sealed class Player : ICombatant
             MathF.Abs(command.MoveX) < .01f && MathF.Abs(command.ClimbY) < .01f &&
             !command.JumpHeld && !command.DashHeld && !command.LeftWeaponHeld && !command.RightWeaponHeld &&
             MathF.Abs(Body.LinearVelocity.X - _motor.GroundVelocity.X) < 1f;
-        _actions?.SetSpellInput(command.HealHeld, command.BlastHeld && !previous.BlastHeld, canCast);
+        _actions?.SetSpellInput(command.HealHeld, command.BlastHeld && !previous.BlastHeld,
+            command.StickyBlastHeld && !previous.StickyBlastHeld, canCast);
         _actions?.SetBowInput(command, !IsDashing && !IsClimbingLadder && !command.DashHeld);
         if ((leftPressed || rightPressed) && _actions is not null)
         {

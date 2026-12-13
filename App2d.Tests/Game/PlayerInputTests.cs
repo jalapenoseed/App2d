@@ -26,6 +26,7 @@ public sealed class PlayerInputTests
         Assert.Equal(button == GamepadButton2D.RightTrigger, command.RightWeaponHeld);
         Assert.Equal(button is GamepadButton2D.LeftShoulder or GamepadButton2D.RightShoulder, command.DashHeld);
         Assert.Equal(button == GamepadButton2D.X, command.BlastHeld);
+        Assert.Equal(button == GamepadButton2D.Y, command.StickyBlastHeld);
         Assert.Equal(button == GamepadButton2D.B, command.HealHeld);
         Assert.Equal(button == GamepadButton2D.A, command.JumpHeld);
         input.SetGamepad(default);

@@ -14,6 +14,11 @@ public sealed record SpellTuning : IValidatable
     public int HealCost { get; init; } = 30;
     public int BlastCost { get; init; } = 30;
     public float BlastSeconds { get; init; } = .6f;
+    private readonly int? _stickyBlastCost;
+    public int StickyBlastCost { get => _stickyBlastCost ?? BlastCost; init => _stickyBlastCost = value; }
+    public float StickyBlastCastSeconds { get; init; } = .35f;
+    public float StickyBlastFuseSeconds { get; init; } = 1.5f;
+    public int StickyBlastDamage { get; init; } = 4;
     public float ShotChargeSeconds { get; init; } = PersonClips.BowDraw.Duration;
     public float ShotRecoverySeconds { get; init; } = PersonClips.BowAttack.Duration - PersonClips.BowDraw.Duration;
     public float HealSeconds { get; init; } = 1f;
@@ -28,6 +33,10 @@ public sealed record SpellTuning : IValidatable
         Ensure.InRange(HealCost, 1, MaximumEnergy);
         Ensure.InRange(BlastCost, 1, MaximumEnergy);
         Ensure.Positive(BlastSeconds);
+        Ensure.InRange(StickyBlastCost, 1, MaximumEnergy);
+        Ensure.Positive(StickyBlastCastSeconds);
+        Ensure.Positive(StickyBlastFuseSeconds);
+        Ensure.Positive(StickyBlastDamage);
         Ensure.Positive(ShotChargeSeconds);
         Ensure.Positive(ShotRecoverySeconds);
         Ensure.Positive(HealSeconds);

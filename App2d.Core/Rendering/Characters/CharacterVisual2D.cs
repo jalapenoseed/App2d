@@ -5,6 +5,7 @@ using App2d.Core.Geometry.Primitives.Operations;
 using App2d.Core.Mathematics.Transforms;
 using App2d.Core.Validation;
 using App2d.Rendering;
+using System.Collections.Immutable;
 
 namespace App2d.Core.Rendering.Characters;
 
@@ -22,6 +23,8 @@ public sealed class CharacterVisual2D : IRenderable2D
     public CharacterPose? Pose { get; set; }
     /// <summary>The pieces painted on the pose. Whoever plays the character clears and refills this list each frame.</summary>
     public List<Attachment> Drawn { get; } = [];
+    /// <summary>Live effects applied in order to the complete posed mesh.</summary>
+    public ImmutableArray<MeshVertexEffect2D> VertexEffects { get; set; } = [];
     /// <summary>A live blade trail in the character's own space, drawn behind it.</summary>
     public BladeSwoosh? Swoosh { get; set; }
     /// <summary>World units per character unit.</summary>
@@ -46,6 +49,7 @@ public sealed class CharacterVisual2D : IRenderable2D
     {
         if (WorldBounds.Intersects(visibleBounds)) return true;
         // A vertex effect may move artwork arbitrarily far outside the authored extent.
+        if (!VertexEffects.IsDefaultOrEmpty) return true;
         foreach (var piece in Drawn)
         {
             ReadOnlySpan<RenderEffect2D> effects = piece switch

@@ -19,6 +19,7 @@ public sealed class PlayerInput
     private static readonly ButtonBinding LeftWeapon = new([Keys.F], GamepadButton2D.LeftTrigger, MouseButtons.Left);
     private static readonly ButtonBinding RightWeapon = new([Keys.Q], GamepadButton2D.RightTrigger, MouseButtons.Right);
     private static readonly ButtonBinding Blast = new([Keys.C], GamepadButton2D.X);
+    private static readonly ButtonBinding StickyBlast = new([Keys.V], GamepadButton2D.Y);
     private static readonly ButtonBinding Heal = new([Keys.R], GamepadButton2D.B);
     // E is reserved for Interact once gameplay has an interaction command.
 
@@ -28,6 +29,7 @@ public sealed class PlayerInput
     private InputButtonState _rightWeapon;
     private InputButtonState _heal;
     private InputButtonState _blast;
+    private InputButtonState _stickyBlast;
 
     public PlayerCommand Capture(InputState input)
     {
@@ -44,6 +46,7 @@ public sealed class PlayerInput
         _rightWeapon = RightWeapon.Read(input, _rightWeapon);
         _heal = Heal.Read(input, _heal);
         _blast = Blast.Read(input, _blast);
+        _stickyBlast = StickyBlast.Read(input, _stickyBlast);
         var moveX = Axis(Left, Right, input, input.Gamepad.LeftStick.X);
         var climbY = Axis(Down, Up, input, input.Gamepad.LeftStick.Y);
         var downHeld = Down.Read(input).Held || input.Gamepad.LeftStick.Y < -0.5f;
@@ -57,12 +60,13 @@ public sealed class PlayerInput
             LeftWeaponHeld: Pulse(_leftWeapon),
             RightWeaponHeld: Pulse(_rightWeapon),
             HealHeld: Pulse(_heal),
-            BlastHeld: Pulse(_blast));
+            BlastHeld: Pulse(_blast),
+            StickyBlastHeld: Pulse(_stickyBlast));
     }
 
     public void Reset()
     {
-        _jump = _dash = _leftWeapon = _rightWeapon = _heal = _blast = default;
+        _jump = _dash = _leftWeapon = _rightWeapon = _heal = _blast = _stickyBlast = default;
     }
 
     /// <summary>A tap that begins and ends inside one tick still reaches the simulation as a one-tick hold.</summary>
