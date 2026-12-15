@@ -53,8 +53,6 @@ public sealed record EnemyType(string Name, Combatant Character, EnemyControl Co
     public float HurtSeconds { get; init; } = .45f;
     /// <summary>How long a hit staggers it when it has no hit clip.</summary>
     public float StaggerSeconds { get; init; } = .3f;
-    /// <summary>The index of the collider it guards with, or -1. The guard is up until the attack's <see cref="GuardOpenCue"/>.</summary>
-    public int Guard { get; init; } = -1;
     public string GuardOpenCue { get; init; } = "guard-open";
     public string? BlockSound { get; init; } = "shield-block";
 }

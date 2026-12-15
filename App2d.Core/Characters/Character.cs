@@ -15,6 +15,8 @@ public sealed record Worn(string Name, MountId Mount, ImmutableArray<Attachment>
     /// <summary>Forward at the launch point, in the mount's axes.</summary>
     public Vector2f LaunchDirection { get; init; } = Vector2f.UnitX;
     public AnimatedAttachment? Animation { get; init; }
+    /// <summary>Additional part colliders (such as an offset shield-bash sensor) carried with this worn item.</summary>
+    public ImmutableArray<ResolvedPartCollider> ExtraColliders { get; init; } = [];
 
     /// <summary>Draw this item in the state selected by the pose, including any ambient animation.</summary>
     public void AppendDrawn(List<Attachment> drawn, CharacterPose pose)

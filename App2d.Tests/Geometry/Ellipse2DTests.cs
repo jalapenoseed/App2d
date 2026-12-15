@@ -17,12 +17,13 @@ public sealed class Ellipse2DTests
     private static readonly Ellipse2D Tilted = Ellipse2D.Create(new(3, 1), new(2, 1), MathF.PI / 6);
 
     [Fact]
-    public void ScalingRadiiCanCloseOneAxisAndPreservesTheFrame()
+    public void ScalingRadiiPreservesTheFrameAndRequiresPositiveFactors()
     {
-        var scaled = Tilted.ScaleRadii(new(2, 0));
-        Assert.Equal(new Vector2f(6, 0), scaled.Radii);
+        var scaled = Tilted.ScaleRadii(new(2, .5f));
+        Assert.Equal(new Vector2f(6, .5f), scaled.Radii);
         Assert.Equal(Tilted.Center, scaled.Center);
         Assert.Equal(Tilted.Axis, scaled.Axis);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Tilted.ScaleRadii(new(2, 0)));
     }
 
     [Fact]

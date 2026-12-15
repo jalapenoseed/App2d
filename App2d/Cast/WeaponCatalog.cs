@@ -1,4 +1,5 @@
 using App2d.Core.Characters;
+using App2d.Core.Collision;
 using App2d.Core.Geometry.Bounds;
 using App2d.Core.Geometry.Primitives;
 using App2d.Core.Geometry.Primitives.Operations;
@@ -45,12 +46,21 @@ internal sealed record WeaponDefinition(WeaponId Kind, string Id, string Name, S
         return Style == SwingStyle.Throw ? ThrownItem.Animate(held) : held;
     }
 
+    /// <summary>The skeleton mount that holds and swings this weapon for the given hand.</summary>
+    public MountId MeleeMount(WeaponHand hand) => Style switch
+    {
+        SwingStyle.Slash or SwingStyle.Overhead => hand == WeaponHand.Left ? PersonSkeleton.LeftWeaponHand : PersonSkeleton.SwordHand,
+        SwingStyle.Punch => hand == WeaponHand.Left ? PersonSkeleton.LeftHandArt : PersonSkeleton.RightHandArt,
+        SwingStyle.Bow => hand == WeaponHand.Left ? PersonSkeleton.LeftWeaponHand : PersonSkeleton.BowHand,
+        _ => hand == WeaponHand.Left ? PersonSkeleton.LeftGrip : PersonSkeleton.RightGrip,
+    };
+
     /// <summary>Bind an equipped melee action once, independently of how the character is controlled.</summary>
     public ResolvedAction ResolveMelee(Combatant character, CharacterAction swing, MountId grip)
     {
         if (swing.Hits.IsDefaultOrEmpty)
             throw new InvalidDataException($"'{character.Name}' action '{swing.Name}' needs at least one hit.");
-        // Equipment sets reach on the first collider and damage on its group. Other groups keep their strikes.
+        // Equipment sets weapon geometry on the grip mount and damage on the primary hit group.
         var group = swing.Hits[0].Group;
         if (swing.Hits.Any(hit => hit.Group == group && hit.Strike.Damage != Damage))
         {
@@ -61,37 +71,9 @@ internal sealed record WeaponDefinition(WeaponId Kind, string Id, string Name, S
                     : hit)]
             };
         }
-        var resolved = character.Resolve(swing, Speed);
-        var primary = swing.Hits[0].Collider;
-        var collider = EquipCollider(resolved.Colliders[primary], grip);
-        if (!ReferenceEquals(collider, resolved.Colliders[primary]))
-            resolved = resolved with { Colliders = resolved.Colliders.SetItem(primary, collider) };
-        return resolved;
-    }
-
-    private CharacterCollider EquipCollider(CharacterCollider collider, MountId grip)
-    {
-        var extraReach = Style switch
-        {
-            SwingStyle.Slash => Tip.X - PersonWardrobe.SwordTip.X,
-            SwingStyle.Thrust => Tip.X - PersonWardrobe.SpearTip.X,
-            SwingStyle.Overhead => Tip.X - PersonWardrobe.HammerTip.X,
-            _ => 0f
-        };
-        if (extraReach != 0f)
-        {
-            var size = ShapeBounds2D.Calculate(collider.Shape).Size;
-            return collider with
-            {
-                Shape = AxisAlignedRectangle2D.FromSize(size.X + extraReach, size.Y),
-                Offset = collider.Offset + new Vector2f(extraReach * .5f, 0)
-            };
-        }
-        if (Shield?.Bash is { } bash)
-        {
-            return CharacterCollider.OnMount(bash, grip);
-        }
-        return collider;
+        if (Part is null) return character.Resolve(swing, Speed);
+        var weaponColliders = CharacterCollider.FromPart(Part, grip, group: "weapon");
+        return character.Resolve(swing, Speed, [.. weaponColliders, .. character.Colliders]);
     }
 
     public void Validate()
@@ -104,7 +86,7 @@ internal sealed record WeaponDefinition(WeaponId Kind, string Id, string Name, S
             return;
         }
         var geometry = Part.EffectiveColliders();
-        var guard = geometry.FirstOrDefault(c => c.Use == ColliderUse.Guard);
+        var guard = geometry.FirstOrDefault(c => c.Collision.Overlaps(CollisionMask.Guard));
         if (guard.Shape is null)
         {
             if (Style == SwingStyle.Shield) throw new InvalidDataException($"Shield weapon '{Id}' part '{Part.Name}' needs a Guard collider.");
@@ -113,7 +95,7 @@ internal sealed record WeaponDefinition(WeaponId Kind, string Id, string Name, S
         ResolvedPartCollider? bash = null;
         if (Style == SwingStyle.Shield)
         {
-            var attack = geometry.FirstOrDefault(c => c.Use == ColliderUse.Attack);
+            var attack = geometry.FirstOrDefault(c => c.Collision.Overlaps(CollisionMask.Attack));
             if (attack.Shape is null) throw new InvalidDataException($"Shield weapon '{Id}' part '{Part.Name}' needs an Attack collider for its bash.");
             bash = attack;
         }

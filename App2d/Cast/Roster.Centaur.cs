@@ -54,7 +54,7 @@ public static partial class Roster
             Worn =
             [
                 PersonFace.Wear(graft.Guest[PersonSkeleton.HeadArt], CentaurRig.RiderScale, "angry"),
-                item.InHand(mount, CentaurRig.RiderScale),
+                archer ? item.InHand(mount, CentaurRig.RiderScale) : item.InHand(mount, CentaurRig.RiderScale) with { Name = "spear-tip" },
             ],
             Roles = new Dictionary<string, SkeletonClip2D>
             {
@@ -79,29 +79,19 @@ public static partial class Roster
                 new(CharacterAnimator.Attack, jab)
                 {
                     Mask = CentaurRig.Rider, BlendIn = .12f, BlendOut = .18f, UninterruptibleUntil = jab.Marker("recover")!.Value,
-                    Hits = [new("spear", jab.Marker("strike")!.Value, jab.Marker("recover")!.Value, 0, new(4))],
+                    Hits = [new("spear", jab.Marker("strike")!.Value, jab.Marker("recover")!.Value, "spear-tip", new(4))],
                     Cues = [new("jab", jab.Marker("strike")!.Value, "swing")],
                 },
                 new(CharacterAnimator.Charge, chargeThrust)
                 {
                     Mask = CentaurRig.Rider, BlendIn = .16f, BlendOut = .38f, UninterruptibleUntil = BrakeStart,
-                    Hits = [new("charge", RushStart, BrakeStart, 1, new(6, "heavy")),
-                        new("charge", chargeThrust.Marker("strike")!.Value, BrakeStart, 0, new(6, "heavy"))],
+                    Hits = [new("charge", RushStart, BrakeStart, "hooves", new(6, "heavy")),
+                        new("charge", chargeThrust.Marker("strike")!.Value, BrakeStart, "spear-tip", new(6, "heavy"))],
                     Cues = [new("scrape", horseScrape.Marker("scrape")!.Value, "charge-scrape"),
                         new("rush", RushStart, "charge-rush"), new("brake", BrakeStart, "charge-stop")],
                 },
             ],
             Movement = Rectangle2D.FromSize(1.65f, 2.35f, new(-.22f, 1.175f)),
-            Colliders =
-            [
-                .. archer ? [] : new[]
-                {
-                    CharacterCollider.OnMount("spear-tip", ColliderUse.Attack, Rectangle2D.FromSize(.58f, .34f), mount, item.Tip * CentaurRig.RiderScale),
-                    CharacterCollider.OnBody("hooves", ColliderUse.Attack, Rectangle2D.FromSize(.98f, 1f), new(.76f, .53f))
-                },
-                CharacterCollider.OnJoint("body", ColliderUse.Hurt, Rectangle2D.FromSize(1.82f, .85f), graft.Host[QuadrupedSkeleton.Body]),
-                CharacterCollider.OnJoint("rider", ColliderUse.Hurt, Rectangle2D.FromSize(.62f, 1.2f), graft.Guest[PersonSkeleton.Hips], new(0, .56f)),
-            ],
         };
         if (wings is not null)
         {

@@ -3,6 +3,7 @@ using App2d.Cast.Clips;
 using App2d.Core.Characters;
 using App2d.Core.Characters.Attachments;
 using App2d.Cast.Skeletons;
+using App2d.Core.Geometry.Meshes;
 using App2d.Core.Geometry.Shapes;
 using App2d.Core.Mathematics.Transforms;
 using App2d.Core.Objects;
@@ -287,7 +288,7 @@ public sealed class CharacterTests
         {
             var pose = CharacterPose.Sample(character.Skeleton, character.Clip(CharacterAnimator.Idle)!, .2);
             var position = new Vector2f(4, 1);
-            foreach (var collider in character.Colliders)
+            foreach (var collider in character.AllColliders)
             {
                 var (right, left) = (collider.Place(pose.At(position, false), 10), collider.Place(pose.At(position, true), 10));
                 // Facing the other way, a collider is the same distance from the feet on the other side, and flipped.
@@ -439,7 +440,7 @@ public sealed class CharacterTests
 
         // Build the same reflected prism from its actual mount-local outline. Its faces wind outward again.
         Vector2f[] bakedOutline = [new(1, 2), new(-8, 2), new(-2, 8)];
-        var baked = MountedSolid.Extruded("plate", 0, bakedOutline.AsSpan(), 1.5f, artwork.Material);
+        var baked = new MountedSolid("plate", 0, MeshGenerators3D.Extrude(bakedOutline, 1.5f), artwork.Material);
         var reference = new LayeredMesh();
         baked.Paint(reference, posed);
         Assert.Equal(reference.Count, vertices.Length);
@@ -496,7 +497,7 @@ public sealed class CharacterTests
         ]);
         var states = System.Collections.Immutable.ImmutableDictionary<string, AttachmentState>.Empty
             .Add("blink", new([eye], blink))
-            .Add("hidden", new([eye with { Shape = pupil.ScaleRadii(new(1, 0)) }]));
+            .Add("hidden", new([eye], new(1, [AttachmentTrack.ModifyShape<Ellipse2D>("eye", (_, _) => null)])));
         var animation = new AnimatedAttachment("blink", states);
         var character = new Character
         {

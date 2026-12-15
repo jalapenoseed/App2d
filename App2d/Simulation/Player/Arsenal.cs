@@ -6,6 +6,7 @@ using App2d.Core.Geometry.Primitives;
 using App2d.Core.Physics;
 using App2d.Core.Validation;
 using App2d.Simulation.Combat;
+using App2d.Simulation.Enemies;
 using App2d.Core.Kinematics;
 
 namespace App2d.Simulation.Player;
@@ -21,6 +22,7 @@ public sealed partial class Arsenal
     private readonly PlayerShots _shots;
     private readonly Func<PlayerState>? _playerState;
     internal HeroDirector Director { get; }
+    private readonly CharacterColliders _hurtboxes;
     private HeldShield? Shield { get; set; }
     private Collider2D? _guard;
     private bool _shieldHeld;
@@ -56,7 +58,9 @@ public sealed partial class Arsenal
             (position, _, _) => Publish(new EnergyBlastImpact(position)));
         _stickyBlasts = new(ids, collision, ownerBody.EntityId, ownerFaction, worldLayer, hero, _spellTuning, Publish);
         _blastLaunchPoint = hero.BlastLaunchPoint();
+        _hurtboxes = new(hero.Character, collision, ownerBody.EntityId, hero.WorldUnitsPerModelUnit, side: ownerFaction, includedRoles: CollisionMask.Hurt);
         BindEquipment();
+        SyncPose(0, ownerBody.IsMirrored ? -1f : 1f);
     }
 
     public event Action<WeaponEvent>? WeaponOccurred;
@@ -161,6 +165,7 @@ public sealed partial class Arsenal
         IsGuarding = false;
         DisableGuard();
         Director.Reset();
+        _hurtboxes.SyncPassive(Director.Animator.Pose, _spellHealth.IsAlive);
         CancelCast();
         _healNeedsRelease = true;
         _energy = _spellTuning.StartingEnergy;
@@ -228,6 +233,7 @@ public sealed partial class Arsenal
             Action = CaptureActionState(), Spells = CaptureSpellState(), Weapons = Weapons
         };
         Director.Step(state with { Facing = facing, IsGuarding = IsGuarding }, _hero.Feet(state.Position), deltaSeconds);
+        _hurtboxes.SyncPassive(Director.Animator.Pose, _spellHealth.IsAlive);
         var contactPose = _melee.SyncHitboxes();
         if (Shield is not { } shield || !_spellHealth.IsAlive)
         {
@@ -240,7 +246,7 @@ public sealed partial class Arsenal
         if (guardActive)
         {
             var guard = shield.Guard;
-            _guard ??= CharacterSensors.Register(_collision, guard, _ownerBody.EntityId, _ownerFaction);
+            _guard ??= CharacterSensors.Register(_collision, guard, CollisionMask.Guard, _ownerBody.EntityId, _ownerFaction);
             _guard.Pose = guard.Place(bashLive && contactPose is not null ? contactPose : Director.Animator.Pose, _hero.WorldUnitsPerModelUnit);
             _guard.IsEnabled = true;
             ActiveGuard = _guard;

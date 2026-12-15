@@ -1,4 +1,5 @@
 using App2d.Core.Characters.Attachments;
+using App2d.Core.Collision;
 using App2d.Core.Geometry.Shapes;
 using App2d.Core.Rendering;
 using System.Collections.Immutable;
@@ -35,14 +36,28 @@ public static class PterosaurBody
         new JointPath("near-toe-2", [NearFoot, NearToe2], Paint("#302632", 0.028f, "#302632", stroke: 0.021f), -0.02f),
         new MountedShape("tail", BodyToBodyUp, SimplePolygon2D.Create([
             new(-0.42f, -0.125f), new(-0.12f, -0.0875f), new(-0.12f, 0.025f)]), Paint("#805473", 0.028f, "#302632"), -0.04f),
-        new MountedShape("body", BodyToBodyUp, Ellipse2D.Create(new(0.225f, 0.19f), new(0f, -0.01f)), Paint("#805473", 0.028f, "#302632"), -0.07f),
+        new MountedShape("body", BodyToBodyUp, Ellipse2D.Create(new(0.225f, 0.19f), new(0f, -0.01f)), Paint("#805473", 0.028f, "#302632"), -0.07f)
+        {
+            Collision = CollisionMask.Hurt,
+        },
         new MountedShape("crest", HeadToHeadUp, SimplePolygon2D.Create([
             new(-0.165f, 0.34f), new(0.015f, 0.04f), new(-0.147f, 0.04f)]), Paint("#e4b364", 0.028f, "#302632"), -0.15f),
-        new MountedShape("head", HeadToHeadUp, Ellipse2D.Create(new(0.165f, 0.145f), new(0.015f, 0.015f)), Paint("#ba829d", 0.028f, "#302632"), -0.16f),
+        new MountedShape("head", HeadToHeadUp, Ellipse2D.Create(new(0.165f, 0.145f), new(0.015f, 0.015f)), Paint("#ba829d", 0.028f, "#302632"), -0.16f)
+        {
+            Collision = CollisionMask.Hurt,
+        },
         new MountedShape("beak", HeadToHeadUp, SimplePolygon2D.Create([
-            new(0.125f, 0.1f), new(0.475f, -0.13f), new(0.125f, -0.0656f)]), Paint("#edbd71", 0.028f, "#302632"), -0.17f),
+            new(0.125f, 0.1f), new(0.475f, -0.13f), new(0.125f, -0.0656f)]), Paint("#edbd71", 0.028f, "#302632"), -0.17f)
+        {
+            Collision = CollisionMask.Hurt | CollisionMask.Attack,
+            CollisionGroup = "beak",
+        },
         new MountedShape("lower-beak", JawToJawUp, SimplePolygon2D.Create([
-            new(-0.03f, 0.0125f), new(0.23f, -0.055f), new(-0.03f, -0.0625f)]), Paint("#d99a54", 0.028f, "#302632"), -0.18f),
+            new(-0.03f, 0.0125f), new(0.23f, -0.055f), new(-0.03f, -0.0625f)]), Paint("#d99a54", 0.028f, "#302632"), -0.18f)
+        {
+            Collision = CollisionMask.Hurt | CollisionMask.Attack,
+            CollisionGroup = "beak",
+        },
         new MountedShape("eye", HeadToHeadUp, Ellipse2D.Create(new(0.024f, 0.0345f), new(0.079f, 0.019f)), Paint("#302632"), -0.19f),
         new MountedShape("brow", HeadToHeadUp, SimplePolygon2D.Create([
             new(0.025f, 0.1095f), new(0.125f, 0.0885f), new(0.115f, 0.0745f), new(0.025f, 0.0962f)]), Paint("#302632"), -0.19f),

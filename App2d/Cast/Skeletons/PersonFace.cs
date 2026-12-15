@@ -140,9 +140,10 @@ public static class PersonFace
     private static AttachmentAnimation Blink(float duration, float open, float closed)
     {
         var scale = Track.Of<Vector2f>(new(open, Vector2f.One), new(closed, new(1, 0)), new(duration, Vector2f.One));
-        Ellipse2D ScalePupil(Ellipse2D pupil, float time)
+        Ellipse2D? ScalePupil(Ellipse2D pupil, float time)
         {
             var factor = scale.Sample(time);
+            if (factor.X <= 1e-4f || factor.Y <= 1e-4f) return null;
             // A nearly open blink can reuse the expression's resting pupil.
             return Vector2f.DistanceSquared(factor, Vector2f.One) <= 1e-12f ? pupil : pupil.ScaleRadii(factor);
         }

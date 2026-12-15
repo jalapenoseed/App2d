@@ -1,4 +1,5 @@
 using App2d.Core.Characters;
+using App2d.Core.Collision;
 using App2d.Cast.Skeletons;
 using App2d.Core.Geometry.Primitives;
 using App2d.Core.Geometry.Primitives.Operations;
@@ -55,15 +56,15 @@ public sealed class HeroCombat
         {
             // The bounce uses a fixed world-space probe and must recheck airborne eligibility on every press.
             var window = new ActionWindow(swing.Clip.Marker("strike")!.Value, swing.Clip.Marker("recover")!.Value).Validate(swing.Clip.Duration);
-            var down = swing with { Hits = [new("", window.Start, window.Finish, 0, new(item.Damage, Sword: true))] };
-            var probe = CharacterCollider.OnBody(DownAttack, ColliderUse.Attack,
+            var down = swing with { Hits = [new("", window.Start, window.Finish, DownAttack, new(item.Damage, Sword: true))] };
+            var probe = CharacterCollider.OnBody(DownAttack, CollisionMask.Attack,
                 AxisAlignedRectangle2D.FromSize(64 / WorldUnitsPerModelUnit, 48 / WorldUnitsPerModelUnit),
                 new(0, (_halfHeight - 32) / WorldUnitsPerModelUnit));
             var bounce = new ResolvedAction(new(down, 1), [probe]);
             return _profiles[key] = new(bounce, weapon, AttackKind.Downward, 0);
         }
 
-        var grip = hand == WeaponHand.Left ? PersonSkeleton.LeftGrip : PersonSkeleton.RightGrip;
+        var grip = item.MeleeMount(hand);
         var resolved = item.ResolveMelee(Character, swing, grip);
         var kind = item.Style == SwingStyle.Punch ? AttackKind.Punch : AttackKind.Melee;
         return _profiles[key] = new(resolved, weapon, kind, resolved.Timing.Duration);

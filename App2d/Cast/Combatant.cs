@@ -1,6 +1,7 @@
 using App2d.Core.Animation;
 using App2d.Core.Characters;
 using App2d.Core.Characters.Attachments;
+using App2d.Core.Collision;
 using App2d.Core.Geometry.Shapes;
 using App2d.Core.Geometry.Transforms;
 using App2d.Core.Kinematics;
@@ -18,20 +19,37 @@ public sealed record Strike(int Damage = 1, string? Sound = null, bool Sword = f
 /// upright on a joint, or on a mount, turning with it. <see cref="Offset"/> is in the axes of whichever it is on. A mount
 /// turned out of the plane carries its collider flattened into the plane: play stays 2D.
 /// </summary>
-public sealed record CharacterCollider(string Name, ColliderUse Use, Shape2D Shape, JointId Joint = JointId.None, MountId Mount = MountId.None, Vector2f Offset = default)
+public sealed record CharacterCollider(string Name, CollisionMask Collision, Shape2D Shape, JointId Joint = JointId.None, MountId Mount = MountId.None, Vector2f Offset = default)
 {
-    /// <summary>Fixed to the character: feet at the origin, +X the way it faces.</summary>
-    public static CharacterCollider OnBody(string name, ColliderUse use, Shape2D shape, Vector2f offset = default) => new(name, use, shape, Offset: offset);
-    /// <summary>Follows a joint without turning.</summary>
-    public static CharacterCollider OnJoint(string name, ColliderUse use, Shape2D shape, JointId joint, Vector2f offset = default) => new(name, use, shape, Joint: joint, Offset: offset);
-    /// <summary>Follows a mount and turns with it; <paramref name="point"/> is a point on what the mount holds, such as a club's head.</summary>
-    public static CharacterCollider OnMount(string name, ColliderUse use, Shape2D shape, MountId mount, Vector2f point = default) => new(name, use, shape, Mount: mount, Offset: point);
+    /// <summary>Optional logical slot or group name (e.g. a worn item's slot or a multi-piece natural weapon like "horns").</summary>
+    public string? Group { get; init; }
 
-    public static CharacterCollider OnMount(ResolvedPartCollider part, MountId mount) =>
-        OnMount(part.Name, part.Use, part.Shape, mount, part.Offset);
+    public bool Matches(string target) =>
+        string.Equals(Name, target, StringComparison.Ordinal) ||
+        (Group is not null && string.Equals(Group, target, StringComparison.Ordinal));
+
+    /// <summary>Fixed to the character: feet at the origin, +X the way it faces.</summary>
+    public static CharacterCollider OnBody(string name, CollisionMask collision, Shape2D shape, Vector2f offset = default) => new(name, collision, shape, Offset: offset);
+    /// <summary>Follows a joint without turning.</summary>
+    public static CharacterCollider OnJoint(string name, CollisionMask collision, Shape2D shape, JointId joint, Vector2f offset = default) => new(name, collision, shape, Joint: joint, Offset: offset);
+    /// <summary>Follows a mount and turns with it; <paramref name="point"/> is a point on what the mount holds, such as a club's head.</summary>
+    public static CharacterCollider OnMount(string name, CollisionMask collision, Shape2D shape, MountId mount, Vector2f point = default, string? group = null) =>
+        new(name, collision, shape, Mount: mount, Offset: point) { Group = group };
+
+    public static CharacterCollider OnMount(ResolvedPartCollider part, MountId mount, string? group = null) =>
+        OnMount(part.Name, part.Collision, part.Shape, mount, part.Offset, group);
+
+    public static CharacterCollider FromAttachment(MountedAttachment piece, string? defaultGroup = null)
+    {
+        var transform = piece.LocalTransform;
+        var linear = transform.WithTranslation(Vector2f.Zero);
+        var baseShape = piece.CollisionShape();
+        var shape = linear == Similarity2D.Identity ? baseShape : baseShape.Transform(linear);
+        return OnMount(piece.Name, piece.Collision, shape, piece.Mount, transform.Translation, piece.CollisionGroup ?? defaultGroup);
+    }
 
     /// <summary>Binds every functional collider carried by <paramref name="part"/> (including pieces tagged directly as colliders) onto <paramref name="mount"/>.</summary>
-    public static ImmutableArray<CharacterCollider> FromPart(CharacterPart part, MountId mount, Similarity2D? localTransform = null)
+    public static ImmutableArray<CharacterCollider> FromPart(CharacterPart part, MountId mount, Similarity2D? localTransform = null, string? group = null)
     {
         Ensure.NotNull(part);
         var transform = localTransform ?? Similarity2D.Identity;
@@ -42,13 +60,13 @@ public sealed record CharacterCollider(string Name, ColliderUse Use, Shape2D Sha
         foreach (var item in effective)
         {
             var shape = linear == Similarity2D.Identity ? item.Shape : item.Shape.Transform(linear);
-            result.Add(OnMount(item.Name, item.Use, shape, mount, transform.TransformPoint(item.Offset)));
+            result.Add(OnMount(item.Name, item.Collision, shape, mount, transform.TransformPoint(item.Offset), group ?? part.Name));
         }
         return result.MoveToImmutable();
     }
 
-    public static ImmutableArray<CharacterCollider> FromPart(CharacterPart part, MountId mount, float scale) =>
-        FromPart(part, mount, Similarity2D.FromScale(Ensure.Positive(scale)));
+    public static ImmutableArray<CharacterCollider> FromPart(CharacterPart part, MountId mount, float scale, string? group = null) =>
+        FromPart(part, mount, Similarity2D.FromScale(Ensure.Positive(scale)), group);
 
     /// <summary>Where the shape is in the world for a pose, with every length multiplied by <paramref name="scale"/>.</summary>
     public Similarity2D Place(CharacterPose pose, float scale = 1, bool? bodyMirror = null)
@@ -84,7 +102,7 @@ public sealed record CharacterCollider(string Name, ColliderUse Use, Shape2D Sha
 /// <see cref="Finish"/>, in seconds. One play of the action hits each target once per <see cref="Group"/>, however many of
 /// the target's colliders it crosses.
 /// </summary>
-public sealed record HitWindow(string Group, float Start, float Finish, int Collider, Strike Strike)
+public sealed record HitWindow(string Group, float Start, float Finish, string Collider, Strike Strike)
 {
     public ActionWindow Window => new(Start, Finish);
     public bool Active(double previous, double now) => Window.Active(previous, now);
@@ -127,7 +145,7 @@ internal readonly record struct ActionTiming
         Speed == 1 ? window : new(Seconds(window.Start), Seconds(window.Finish));
 }
 
-/// <summary>The action as performed, including any equipment changes. Collider indices in
+/// <summary>The action as performed, including any equipment changes. Collider names in
 /// its windows refer to this set for the entire play, even when the next action is queued.</summary>
 internal readonly record struct ResolvedAction(ActionTiming Timing, ImmutableArray<CharacterCollider> Colliders);
 
@@ -202,21 +220,61 @@ public sealed record CharacterAction(string Name, SkeletonClip2D Clip)
 /// </summary>
 public sealed class Combatant : Character
 {
+    private ImmutableArray<CharacterCollider> _allColliders;
+
     public ImmutableArray<CharacterAction> Actions { get; init; } = [];
 
     /// <summary>The shape it moves through the world as: feet at the origin.</summary>
     public required ConvexShape2D Movement { get; init; }
+    /// <summary>Additional non-visual sensors or hurtboxes beyond those tagged directly on <see cref="Character.Body"/> and <see cref="Character.Worn"/>.</summary>
     public ImmutableArray<CharacterCollider> Colliders { get; init; } = [];
 
-    internal ResolvedAction Resolve(CharacterAction action, float speed = 1)
+    /// <summary>All functional colliders on this character: tagged visual pieces on <see cref="Character.Body"/> and <see cref="Character.Worn"/> plus <see cref="Colliders"/>.</summary>
+    public ImmutableArray<CharacterCollider> AllColliders => _allColliders.IsDefault ? (_allColliders = CollectColliders()) : _allColliders;
+
+    private ImmutableArray<CharacterCollider> CollectColliders()
     {
+        var builder = ImmutableArray.CreateBuilder<CharacterCollider>();
+        foreach (var piece in Body)
+        {
+            if (piece is MountedAttachment mounted && !mounted.Collision.IsEmpty)
+                builder.Add(CharacterCollider.FromAttachment(mounted));
+        }
+        foreach (var worn in Worn)
+        {
+            foreach (var piece in worn.Pieces)
+            {
+                if (piece is MountedAttachment mounted && !mounted.Collision.IsEmpty)
+                    builder.Add(CharacterCollider.FromAttachment(mounted, worn.Name));
+            }
+            foreach (var extra in worn.ExtraColliders)
+            {
+                builder.Add(CharacterCollider.OnMount(extra, worn.Mount, worn.Name));
+            }
+        }
+        builder.AddRange(Colliders);
+        return builder.ToImmutable();
+    }
+
+    internal ResolvedAction Resolve(CharacterAction action, float speed = 1, ImmutableArray<CharacterCollider> overrideColliders = default)
+    {
+        var pool = overrideColliders.IsDefault ? AllColliders : overrideColliders;
         foreach (var hit in action.Hits)
         {
             hit.Window.Validate(action.Clip.Duration);
-            if ((uint)hit.Collider >= Colliders.Length || Colliders[hit.Collider].Use != ColliderUse.Attack)
-                throw new InvalidDataException($"'{Name}' action '{action.Name}' needs an attack collider at {hit.Collider}.");
+            var matched = false;
+            foreach (var candidate in pool)
+            {
+                if (candidate.Collision.Overlaps(CollisionMask.Attack) && candidate.Matches(hit.Collider))
+                {
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched)
+                throw new InvalidDataException($"'{Name}' action '{action.Name}' needs an attack collider matching '{hit.Collider}'.");
         }
-        return new(new(action, speed), Colliders);
+        return new(new(action, speed), pool);
     }
 
     public CharacterAction? Action(string name)

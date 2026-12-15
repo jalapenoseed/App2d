@@ -58,33 +58,42 @@ public static partial class Roster
     private static EnemyType ResolveEnemy(string key) => GameResources.Shared.Get<EnemyType>(key);
 
     /// <summary>
-    /// The three-swing sword combo for anyone on the standard person skeleton: each swing goes on to the next, and its hit is
-    /// the blade shape of the same number. The shapes go first among the character's colliders.
+    /// The three-swing sword combo for anyone on the standard person skeleton: each swing goes on to the next and strikes with
+    /// the equipped weapon's blade collider on the swinging hand mount.
     /// </summary>
-    private static (ImmutableArray<CharacterAction> Actions, ImmutableArray<CharacterCollider> Colliders) SwordCombo(Strike blade)
+    private static ImmutableArray<CharacterAction> SwordCombo(Strike blade, string collider = "weapon")
     {
-        CharacterAction Swing(string name, SkeletonClip2D clip, int collider, string next, SkeletonClip2D recovery) => new(name, clip)
+        CharacterAction Swing(string name, SkeletonClip2D clip, string next, SkeletonClip2D recovery) => new(name, clip)
         {
             Hits = [Hit("blade", clip, "strike", "recover", collider, blade)],
             Cues = [Cue("swing", clip, "strike", "swing")],
             Next = next,
             Recovery = recovery,
         };
-        return (
+        return
         [
-            Swing("attack", HeroClips.SwordSideCut, 0, "follow-up", HeroClips.SwordPutAway),
-            Swing("follow-up", HeroClips.SwordBackhand, 1, "forehand", HeroClips.SwordPutAwayBackhand),
-            Swing("forehand", HeroClips.SwordForehand, 2, "follow-up", HeroClips.SwordPutAway),
-        ],
+            Swing("attack", HeroClips.SwordSideCut, "follow-up", HeroClips.SwordPutAway),
+            Swing("follow-up", HeroClips.SwordBackhand, "forehand", HeroClips.SwordPutAwayBackhand),
+            Swing("forehand", HeroClips.SwordForehand, "follow-up", HeroClips.SwordPutAway),
+        ];
+    }
+
+    /// <summary>Pose-rotating thigh and shin capsules that complement <see cref="Skeletons.PersonBody"/>'s torso, head, and feet hurt shapes.</summary>
+    private static ImmutableArray<CharacterCollider> PersonLegHurt(float legs = 1f, float width = 1f)
+    {
+        var thigh = Capsule2.Create(Vector2f.Zero, new(0f, 0.3986f * legs), 0.11f * width);
+        var shin = Capsule2.Create(Vector2f.Zero, new(0f, 0.3946f * legs), 0.095f * width);
+        return
         [
-            CharacterCollider.OnBody("attack-blade", ColliderUse.Attack, Rectangle2D.FromSize(1.274f, .667f), new(1.143f, .874f)),
-            CharacterCollider.OnBody("follow-up-blade", ColliderUse.Attack, Rectangle2D.FromSize(1.342f, .559f), new(.937f, .946f)),
-            CharacterCollider.OnBody("forehand-blade", ColliderUse.Attack, Rectangle2D.FromSize(1.524f, .667f), new(1.018f, .874f)),
-        ]);
+            CharacterCollider.OnMount("left-thigh", Core.Collision.CollisionMask.Hurt, thigh, Skeletons.PersonSkeleton.LeftThighArt),
+            CharacterCollider.OnMount("right-thigh", Core.Collision.CollisionMask.Hurt, thigh, Skeletons.PersonSkeleton.RightThighArt),
+            CharacterCollider.OnMount("left-shin", Core.Collision.CollisionMask.Hurt, shin, Skeletons.PersonSkeleton.LeftShinArt),
+            CharacterCollider.OnMount("right-shin", Core.Collision.CollisionMask.Hurt, shin, Skeletons.PersonSkeleton.RightShinArt),
+        ];
     }
 
     /// <summary>A hit that is open between two of its clip's markers.</summary>
-    private static HitWindow Hit(string group, SkeletonClip2D clip, string from, string to, int collider, Strike strike) =>
+    private static HitWindow Hit(string group, SkeletonClip2D clip, string from, string to, string collider, Strike strike) =>
         new(group, clip.Marker(from)!.Value, clip.Marker(to)!.Value, collider, strike);
 
     /// <summary>Something that happens at one of its clip's markers.</summary>

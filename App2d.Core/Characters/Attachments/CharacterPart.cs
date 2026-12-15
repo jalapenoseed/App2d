@@ -1,3 +1,4 @@
+using App2d.Core.Collision;
 using App2d.Core.Geometry;
 using App2d.Core.Geometry.Bounds;
 using App2d.Core.Geometry.Construction;
@@ -15,38 +16,40 @@ using System.Runtime.CompilerServices;
 namespace App2d.Core.Characters.Attachments;
 
 /// <summary>
-/// Additional or multi-role functional collider on a <see cref="CharacterPart"/>. When <see cref="Piece"/> names one of the
+/// Additional or offset functional collider on a <see cref="CharacterPart"/>. When <see cref="Piece"/> names one of the
 /// part's pieces, it reuses that piece's exact <see cref="PartPiece.CollisionShape"/>; when both <see cref="Piece"/> and
 /// <see cref="Shape"/> are omitted, it uses the part's local geometry bounds.
 /// </summary>
-public readonly record struct PartCollider(string Name, ColliderUse Use, Shape2D? Shape = null, Vector2f Offset = default, string? Piece = null) : IValidatable
+public readonly record struct PartCollider(string Name, CollisionMask Collision, Shape2D? Shape = null, Vector2f Offset = default, string? Piece = null) : IValidatable
 {
-    public static PartCollider FromPiece(string name, ColliderUse use, string piece, Vector2f offset = default) =>
-        new(name, use, Offset: offset, Piece: piece);
-    public static PartCollider ImplicitBounds(string name, ColliderUse use, Vector2f offset = default) => new(name, use, null, offset);
+    public static PartCollider FromPiece(string name, CollisionMask collision, string piece, Vector2f offset = default) =>
+        new(name, collision, Offset: offset, Piece: piece);
+    public static PartCollider ImplicitBounds(string name, CollisionMask collision, Vector2f offset = default) => new(name, collision, null, offset);
 
     public void Validate()
     {
         Ensure.NotNullOrWhiteSpace(Name);
-        Ensure.EnumIsDefined(Use);// TODO: Warning. Collider could be flags (one day)??? Why cant you take and deal damage and trigger from the same spot?? in which case Enum.IsDefined will throw on combos of flags so would be WRONG!
+        Ensure.ThrowIf(Collision.IsEmpty, $"Part collider '{Name}' requires at least one collision bit.");
         Shape?.Validate();
         Ensure.Finite(Offset);
         if (Piece is not null) Ensure.NotNullOrWhiteSpace(Piece);
     }
 }
 
-/// <summary>A resolved mount-local collision shape and offset ready to bind onto a skeleton mount.</summary>
-public readonly record struct ResolvedPartCollider(string Name, ColliderUse Use, Shape2D Shape, Vector2f Offset);
+/// <summary>A resolved mount-local collision shape, offset, and lane-0 collision bits ready to bind onto a skeleton mount.</summary>
+public readonly record struct ResolvedPartCollider(string Name, CollisionMask Collision, Shape2D Shape, Vector2f Offset);
 
 /// <summary>
 /// One mount-independent piece of a <see cref="CharacterPart"/>, authored in the mount's local axes. Tagging
-/// <see cref="Collider"/> reuses the piece's own geometry directly for attack, guard, hurt, or trigger collision without
+/// <see cref="Collision"/> reuses the piece's own geometry directly for attack, guard, hurt, or trigger collision without
 /// duplicating shapes.
 /// </summary>
 public abstract record PartPiece(string Name, RenderMaterial2D Material, float Layer) : IValidatable
 {
-    /// <summary>When set, this visual piece also acts as a collider of the given role using its own geometry.</summary>
-    public ColliderUse? Collider { get; init; }
+    /// <summary>Lane-0 collision role bits carried by this piece's own geometry (<see cref="CollisionMask.None"/> when purely visual).</summary>
+    public CollisionMask Collision { get; init; }
+    /// <summary>Optional logical group name carried onto bound attachments.</summary>
+    public string? CollisionGroup { get; init; }
 
     public abstract MountedAttachment Bind(MountId mount, float layerOffset = 0, Similarity2D? localTransform = null);
     public abstract Rect2f LocalBounds();
@@ -58,8 +61,6 @@ public abstract record PartPiece(string Name, RenderMaterial2D Material, float L
         Ensure.NotNull(Material);
         Material.Validate();
         Ensure.Finite(Layer);
-        if (Collider is { } use)
-            Ensure.EnumIsDefined(use); // TODO: Warning. Collider could be flags (one day)??? Why cant you take and deal damage and trigger from the same spot?? in which case Enum.IsDefined will throw on combos of flags so would be WRONG!
     }
 }
 
@@ -82,7 +83,9 @@ public sealed record PartShape(string Name, Shape2D Shape, RenderMaterial2D Mate
             LocalTransform = localTransform ?? Similarity2D.Identity,
             Thickness = Thickness,
             Effects = Effects,
-            ExtrudedSolid = ExtrudedSolid
+            ExtrudedSolid = ExtrudedSolid,
+            Collision = Collision,
+            CollisionGroup = CollisionGroup,
         };
 
     public override Rect2f LocalBounds() => ShapeBounds2D.Calculate(Shape);
@@ -122,17 +125,24 @@ public sealed record PartShape(string Name, Shape2D Shape, RenderMaterial2D Mate
 public sealed record PartPath(string Name, ImmutableArray<Vector2f> Points, RenderMaterial2D Material, float Layer = 0) : PartPiece(Name, Material, Layer)
 {
     public override MountedPath Bind(MountId mount, float layerOffset = 0, Similarity2D? localTransform = null) =>
-        new(Name, mount, Points, Material, Layer + layerOffset) { LocalTransform = localTransform ?? Similarity2D.Identity };
+        new(Name, mount, Points, Material, Layer + layerOffset)
+        {
+            LocalTransform = localTransform ?? Similarity2D.Identity,
+            Collision = Collision,
+            CollisionGroup = CollisionGroup,
+        };
 
     public override Rect2f LocalBounds() =>
         Rect2f.FromPoints(Points.AsSpan(), (Material.StrokeWidth ?? 0f) * .5f);
 
-    public override Shape2D CollisionShape()
+    public override Shape2D CollisionShape() => ToCollisionShape(Points, Material);
+
+    internal static Shape2D ToCollisionShape(ImmutableArray<Vector2f> points, RenderMaterial2D material)
     {
-        var radius = MathF.Max((Material.StrokeWidth ?? .02f) * .5f, .01f);
-        if (Points.Length == 2) return Capsule2.Create(Points[0], Points[1], radius);
-        return CompositeShape2D.Create(Enumerable.Range(0, Points.Length - 1)
-            .Select(i => (ConvexShape2D)Capsule2.Create(Points[i], Points[i + 1], radius)));
+        var radius = MathF.Max((material.StrokeWidth ?? .02f) * .5f, .01f);
+        if (points.Length == 2) return Capsule2.Create(points[0], points[1], radius);
+        return CompositeShape2D.Create(Enumerable.Range(0, points.Length - 1)
+            .Select(i => (ConvexShape2D)Capsule2.Create(points[i], points[i + 1], radius)));
     }
 
     public override void Validate()
@@ -151,7 +161,13 @@ public sealed record PartSolid(string Name, IndexedMesh3D Solid, RenderMaterial2
     public Shape2D? Silhouette { get; init; }
 
     public override MountedSolid Bind(MountId mount, float layerOffset = 0, Similarity2D? localTransform = null) =>
-        new(Name, mount, Solid, Material, Layer + layerOffset) { LocalTransform = localTransform ?? Similarity2D.Identity };
+        new(Name, mount, Solid, Material, Layer + layerOffset)
+        {
+            LocalTransform = localTransform ?? Similarity2D.Identity,
+            Collision = Collision,
+            CollisionGroup = CollisionGroup,
+            Silhouette = Silhouette,
+        };
 
     public override Rect2f LocalBounds() =>
         Rect2f.FromProjectedXY(Solid.Vertices);
@@ -201,21 +217,21 @@ public sealed record CharacterPart(string Name, ImmutableArray<PartPiece> Pieces
     /// <summary>Explicit <see cref="Tip"/> when given, otherwise the forward-most (+X) point of the part's geometry bounds.</summary>
     public Vector2f EffectiveTip => Tip ?? Bounds().CenterRight;
 
-    /// <summary>Every functional collider on this part: pieces tagged with <see cref="PartPiece.Collider"/> followed by <see cref="Colliders"/>.</summary>
+    /// <summary>Every functional collider on this part: pieces tagged with <see cref="PartPiece.Collision"/> followed by <see cref="Colliders"/>.</summary>
     public ImmutableArray<ResolvedPartCollider> EffectiveColliders()
     {
         var builder = ImmutableArray.CreateBuilder<ResolvedPartCollider>();
         foreach (var piece in Pieces)
         {
-            if (piece.Collider is { } use)
+            if (!piece.Collision.IsEmpty)
             {
-                builder.Add(new(piece.Name, use, piece.CollisionShape(), Vector2f.Zero));
+                builder.Add(new(piece.Name, piece.Collision, piece.CollisionShape(), Vector2f.Zero));
             }
         }
         foreach (var entry in Colliders)
         {
             var (shape, offset) = ResolveCollider(entry);
-            builder.Add(new(entry.Name, entry.Use, shape, offset));
+            builder.Add(new(entry.Name, entry.Collision, shape, offset));
         }
         return builder.ToImmutable();
     }
@@ -247,9 +263,23 @@ public sealed record CharacterPart(string Name, ImmutableArray<PartPiece> Pieces
     public Worn Wear(MountId mount, string? slot = null, float layerOffset = 0, Similarity2D? localTransform = null)
     {
         var transform = localTransform ?? Similarity2D.Identity;
+        var extra = ImmutableArray<ResolvedPartCollider>.Empty;
+        if (!Colliders.IsDefaultOrEmpty)
+        {
+            var linear = transform.WithTranslation(Vector2f.Zero);
+            var builder = ImmutableArray.CreateBuilder<ResolvedPartCollider>(Colliders.Length);
+            foreach (var entry in Colliders)
+            {
+                var (shape, offset) = ResolveCollider(entry);
+                var transformedShape = linear == Similarity2D.Identity ? shape : shape.Transform(linear);
+                builder.Add(new(entry.Name, entry.Collision, transformedShape, transform.TransformPoint(offset)));
+            }
+            extra = builder.MoveToImmutable();
+        }
         return new(slot ?? Name, mount, Bind(mount, layerOffset, transform), LaunchPoint is { } p ? transform.TransformPoint(p) : null)
         {
-            LaunchDirection = transform.XAxis / transform.Scale
+            LaunchDirection = transform.XAxis / transform.Scale,
+            ExtraColliders = extra,
         };
     }
 

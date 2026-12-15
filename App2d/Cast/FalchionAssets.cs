@@ -1,4 +1,5 @@
 using App2d.Core.Characters.Attachments;
+using App2d.Core.Collision;
 using App2d.Core.Geometry.Shapes;
 using App2d.Core.Rendering;
 using System.Collections.Immutable;
@@ -27,7 +28,7 @@ internal static class FalchionAssets
         [
             new PartShape(Grip, GripShape, resources.Get<RenderMaterial2D>(Grip)) { Thickness = .04f },
             new PartPath(Guard, GuardPoints, resources.Get<RenderMaterial2D>(Guard)),
-            new PartShape(Blade, BladeShape, resources.Get<RenderMaterial2D>(Blade)) { Thickness = .035f, Collider = ColliderUse.Attack }
+            new PartShape(Blade, BladeShape, resources.Get<RenderMaterial2D>(Blade)) { Thickness = .035f, Collision = CollisionMask.Attack }
         ])
         {
             Tip = new(.85f, .09f)

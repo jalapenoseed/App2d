@@ -1,5 +1,6 @@
 using App2d.Core;
 using App2d.Core.Characters;
+using App2d.Core.Collision;
 using App2d.Cast.Skeletons;
 using App2d.Core.Geometry.Primitives;
 using App2d.Core.Geometry.Shapes;
@@ -88,14 +89,18 @@ public sealed class MeleeAttack2DTests
     }
 
     [Fact]
-    public void BodyAttackKeepsTheFacingOfThePressWhenThePoseTurns()
+    public void MountedSwordSwingFollowsTheVisiblePoseWhenTurningWhileBodyAttacksLockPressFacing()
     {
         using var world = new World(new(TestLevels.Body(), TestLevels.Map(), []));
         world.Arsenal.UseWeapon(WeaponHand.Left, -1);
         world.Arsenal.UpdateAfterPhysics(Roster.Hero.Action("attack")!.Hits[0].Start, 1);
         var sensor = Assert.Single(world.Arsenal.GetActiveSwordHitboxes());
-        Assert.True(sensor.WorldBounds.Center.X < world.Player.Position.X);
         Assert.False(world.Arsenal.Director.Animator.Pose.Transform.IsMirrored);
+        Assert.True(sensor.WorldBounds.Center.X > world.Player.Position.X);
+
+        var bodyBox = CharacterCollider.OnBody("body-probe", CollisionMask.Attack, AxisAlignedRectangle2D.FromSize(1, 1), new(1, 0));
+        var placed = bodyBox.Place(world.Arsenal.Director.Animator.Pose, world.Arsenal.Director.Scale, bodyMirror: true);
+        Assert.True(placed.Translation.X < world.Player.Position.X);
     }
 
     [Fact]
@@ -205,14 +210,16 @@ public sealed class MeleeAttack2DTests
         arsenal.UpdateAfterPhysics(thrust.Hits[0].Start - .01f, facing);
         Assert.Empty(arsenal.GetActiveAttackHitboxes());
         arsenal.UpdateAfterPhysics(.03f, facing);
-        var spear = Assert.Single(arsenal.GetActiveAttackHitboxes()).WorldBounds;
+        var spearSensor = Assert.Single(arsenal.GetActiveAttackHitboxes());
+        var spear = spearSensor.WorldBounds;
         Assert.True(facing > 0 ? spear.Right > sword.Right : spear.Left < sword.Left);
         Assert.True(spear.Height < sword.Height);
 
-        var pose = CharacterPose.Sample(Roster.Hero.Skeleton, thrust.Clip, thrust.Hits[0].Finish);
-        var tip = pose.MountPoint(PersonSkeleton.RightGrip, PersonWardrobe.SpearTip);
-        var scale = world.Setup.Traversal.PlayerColliderSize.Y / Roster.Hero.Height;
-        Assert.Equal(world.Player.Position.X + facing * tip.X * scale, facing > 0 ? spear.Right : spear.Left, 3);
+        var livePose = arsenal.Director.Animator.Pose;
+        var tip = livePose.Place(livePose.MountPoint(PersonSkeleton.LeftGrip, PersonWardrobe.SpearTip)) * arsenal.Director.Scale;
+        var actualTip = spearSensor.Pose.TransformPoint(PersonWardrobe.SpearTip);
+        Assert.Equal(tip.X, actualTip.X, 3);
+        Assert.Equal(tip.Y, actualTip.Y, 3);
     }
 
     [Theory]
@@ -229,7 +236,9 @@ public sealed class MeleeAttack2DTests
         var first = arsenal.CaptureActionState();
         var hit = Roster.Hero.Action(action)!.Hits[0];
         arsenal.UpdateAfterPhysics(hit.Start / WeaponCatalog.Get(left).Speed, 1);
-        var firstBounds = Assert.Single(arsenal.GetActiveAttackHitboxes()).WorldBounds;
+        var firstSensor = Assert.Single(arsenal.GetActiveAttackHitboxes());
+        var firstReach = firstSensor.LocalBounds.Max.X;
+        var firstBounds = firstSensor.WorldBounds;
         arsenal.UseWeapon(WeaponHand.Right, 1);
         Assert.Equal(left, arsenal.CaptureActionState().Weapon);
         arsenal.UpdateAfterPhysics(first.DurationSeconds - arsenal.CaptureActionState().ElapsedSeconds + .0001f, 1);
@@ -238,8 +247,9 @@ public sealed class MeleeAttack2DTests
         Assert.Equal((right, action), (second.Weapon, second.Swing));
         Assert.NotEqual(first.DurationSeconds, second.DurationSeconds);
         arsenal.UpdateAfterPhysics(hit.Start / WeaponCatalog.Get(right).Speed, 1);
-        var secondBounds = Assert.Single(arsenal.GetActiveAttackHitboxes()).WorldBounds;
-        Assert.True(firstBounds.Right > secondBounds.Right);
+        var secondSensor = Assert.Single(arsenal.GetActiveAttackHitboxes());
+        Assert.True(firstReach > secondSensor.LocalBounds.Max.X);
+        Assert.NotEqual(firstBounds, secondSensor.WorldBounds);
     }
 
     [Theory]
@@ -345,7 +355,7 @@ public sealed class MeleeAttack2DTests
     {
         var action = new CharacterAction("double", new("double", 1))
         {
-            Hits = [new("late", .6f, .8f, 0, new()), new("early", .1f, .2f, 0, new())]
+            Hits = [new("late", .6f, .8f, "test", new()), new("early", .1f, .2f, "test", new())]
         };
         var swing = new MeleeAttackProfile(new(new(action, 2), TestSwing().Resolved.Colliders), WeaponId.Sword, AttackKind.Melee, 0);
         var playback = new AttackPlayback();
@@ -538,9 +548,9 @@ public sealed class MeleeAttack2DTests
     {
         var action = new CharacterAction("test", new("swing", .35f))
         {
-            Hits = [new("blade", .1f, .27f, 0, new(Sword: true))]
+            Hits = [new("blade", .1f, .27f, "test", new(Sword: true))]
         };
-        var box = CharacterCollider.OnBody("test", ColliderUse.Attack, AxisAlignedRectangle2D.FromSize(56f, 72f), new(52, 0));
+        var box = CharacterCollider.OnBody("test", CollisionMask.Attack, AxisAlignedRectangle2D.FromSize(56f, 72f), new(52, 0));
         return new(new(new(action, 1), [box]), WeaponId.Sword, AttackKind.Melee, .1f);
     }
 }

@@ -116,8 +116,8 @@ public sealed class HeroShieldTests
 
         var part = WeaponCatalog.Get(WeaponId.ScavengedShell).Part!;
         var colliders = part.EffectiveColliders();
-        var guard = colliders.Single(c => c.Use == ColliderUse.Guard);
-        var bash = colliders.Single(c => c.Use == ColliderUse.Attack);
+        var guard = colliders.Single(c => c.Collision.Overlaps(CollisionMask.Guard));
+        var bash = colliders.Single(c => c.Collision.Overlaps(CollisionMask.Attack));
         var guardMount = left ? PersonSkeleton.LeftGrip : PersonSkeleton.RightGrip;
         var holdShield = left ? new PlayerCommand { LeftWeaponHeld = true } : new PlayerCommand { RightWeaponHeld = true };
         var holdShieldAndSwingSword = new PlayerCommand { LeftWeaponHeld = true, RightWeaponHeld = true };

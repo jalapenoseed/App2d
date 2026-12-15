@@ -1,6 +1,7 @@
 using App2d.Cast.Clips;
 using App2d.Cast.Stalker;
 using App2d.Core.Animation;
+using App2d.Core.Collision;
 using App2d.Core.Geometry.Shapes;
 using App2d.Cast.Skeletons;
 
@@ -32,14 +33,12 @@ public static partial class Roster
             },
             Actions =
             [
-                new("attack", StalkerClips.StalkerLunge) { Hits = [Hit("sting", StalkerClips.StalkerLunge, "strike", "recover", 0, new())], Cues = [Cue("bite", StalkerClips.StalkerLunge, "strike", "bite")] },
+                new("attack", StalkerClips.StalkerLunge) { Hits = [Hit("sting", StalkerClips.StalkerLunge, "strike", "recover", "sting", new())], Cues = [Cue("bite", StalkerClips.StalkerLunge, "strike", "bite")] },
             ],
             Movement = Rectangle2D.FromSize(1, 1.1f, new(0, .55f)),
             Colliders =
             [
-                CharacterCollider.OnMount("sting", ColliderUse.Attack, Rectangle2D.FromSize(.3f, .3f), StalkerSkeleton.Stinger),
-                CharacterCollider.OnJoint("shell", ColliderUse.Hurt, Rectangle2D.FromSize(1.1f, .5f), StalkerSkeleton.Body, new(0, -.05f)),
-                CharacterCollider.OnJoint("legs", ColliderUse.Hurt, Rectangle2D.FromSize(.95f, .5f), StalkerSkeleton.Knee0, new(.275f, -.2f)),
+                CharacterCollider.OnMount("sting", CollisionMask.Attack, Circle2D.Create(.16f), StalkerSkeleton.Stinger),
             ],
         };
         return new("Stalker pest", character, new() { WalkSpeed = .6f, Range = 1.05f, Cooldown = 1.4f }) { Health = 2, EditorColor = new(142, 205, 92) };
@@ -72,15 +71,10 @@ public static partial class Roster
             [
                 new("attack", BabyTriceratopsClips.BabyTriceratopsCharge)
                 {
-                    Hits = [Hit("horns", BabyTriceratopsClips.BabyTriceratopsCharge, "rush", "brake", 0, new(3, "hit"))],
+                    Hits = [Hit("horns", BabyTriceratopsClips.BabyTriceratopsCharge, "rush", "brake", "horns", new(3, "hit"))],
                     Cues = [Cue("scrape", BabyTriceratopsClips.BabyTriceratopsCharge, "scrape", "charge-scrape"), Cue("rush", BabyTriceratopsClips.BabyTriceratopsCharge, "rush", "charge-rush"), Cue("brake", BabyTriceratopsClips.BabyTriceratopsCharge, "brake", "charge-stop")] },
             ],
             Movement = Rectangle2D.FromSize(1.6f, .95f, new(-.1f, .475f)),
-            Colliders =
-            [
-                CharacterCollider.OnMount("horns", ColliderUse.Attack, Rectangle2D.FromSize(.75f, .65f), QuadrupedSkeleton.HeadArt),
-                CharacterCollider.OnJoint("body", ColliderUse.Hurt, Rectangle2D.FromSize(1.169f, .532f), QuadrupedSkeleton.Body, new(.3395f, -.021f)),
-            ],
         };
         return new("Baby triceratops", character, new()
         {
@@ -124,14 +118,9 @@ public static partial class Roster
             },
             Actions =
             [
-                new("attack", PterosaurClips.PterosaurSwoop) { Hits = [Hit("beak", PterosaurClips.PterosaurSwoop, "rush", "brake", 0, new(2, "hit"))], Cues = [Cue("screech", PterosaurClips.PterosaurSwoop, "screech", "pterosaur-screech"), Cue("commit", PterosaurClips.PterosaurSwoop, "commit"), Cue("rush", PterosaurClips.PterosaurSwoop, "rush", "pterosaur-rush"), Cue("brake", PterosaurClips.PterosaurSwoop, "brake", "pterosaur-brake"), Cue("low", PterosaurClips.PterosaurSwoop, "low"), Cue("reset", PterosaurClips.PterosaurSwoop, "reset", "pterosaur-reset")] },
+                new("attack", PterosaurClips.PterosaurSwoop) { Hits = [Hit("beak", PterosaurClips.PterosaurSwoop, "rush", "brake", "beak", new(2, "hit"))], Cues = [Cue("screech", PterosaurClips.PterosaurSwoop, "screech", "pterosaur-screech"), Cue("commit", PterosaurClips.PterosaurSwoop, "commit"), Cue("rush", PterosaurClips.PterosaurSwoop, "rush", "pterosaur-rush"), Cue("brake", PterosaurClips.PterosaurSwoop, "brake", "pterosaur-brake"), Cue("low", PterosaurClips.PterosaurSwoop, "low"), Cue("reset", PterosaurClips.PterosaurSwoop, "reset", "pterosaur-reset")] },
             ],
             Movement = Rectangle2D.FromSize(.85f, .6f, new(0, .7f)),
-            Colliders =
-            [
-                CharacterCollider.OnMount("beak", ColliderUse.Attack, Rectangle2D.FromSize(.65f, .5f), PterosaurSkeleton.HeadArt),
-                CharacterCollider.OnJoint("body", ColliderUse.Hurt, Rectangle2D.FromSize(.62f, .37f), PterosaurSkeleton.Body, new(.15f, .025f)),
-            ],
         };
         return new("Pterosaur", character, new() { Range = 3.2f, Cooldown = .8f, Flight = new() }) { Health = 4, KnockbackResistance = .8f, EditorColor = new(181, 110, 139) };
     }

@@ -65,10 +65,12 @@ public sealed record Ellipse2D : ConvexShape2D, IInterpolatable<Ellipse2D, float
     public static Ellipse2D Create(Vector2f radii, Vector2f center, Vector2f axis) =>
         new Ellipse2D(radii, center, new Direction2D(axis).Vector).Validated();
 
-    /// <summary>Scales the radii along the ellipse's own axes, keeping its center and orientation.
-    /// A zero factor can represent a closed shape during animation.</summary>
-    public Ellipse2D ScaleRadii(Vector2f scale) =>
-        scale == Vector2f.One ? this : this with { Radii = Radii * scale };
+    /// <summary>Scales the radii along the ellipse's own axes, keeping its center and orientation.</summary>
+    public Ellipse2D ScaleRadii(Vector2f scale)
+    {
+        Ensure.Positive(scale);
+        return scale == Vector2f.One ? this : (this with { Radii = Radii * scale }).Validated();
+    }
 
     public override Ellipse2D Transform(Similarity2D pose)
     {

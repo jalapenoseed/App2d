@@ -211,7 +211,7 @@ internal sealed class ResourceBrowserUi(GameResources resources)
                 if (effectiveColliders.Length > 0)
                 {
                     ImGui.TextUnformatted("Colliders: " + string.Join(", ", effectiveColliders.Select(c =>
-                        $"{c.Name} [{c.Use}, {c.Shape.Kind}]")));
+                        $"{c.Name} [0x{c.Collision.Bits:X}, {c.Shape.Kind}]")));
                 }
                 foreach (var piece in part.Pieces)
                 {
@@ -228,7 +228,7 @@ internal sealed class ResourceBrowserUi(GameResources resources)
                         PartSolid m => $"3D Mesh ({m.Solid.FaceCount} tris)",
                         _ => piece.GetType().Name
                     };
-                    var role = piece.Collider is { } use ? $" [{use} collider]" : "";
+                    var role = !piece.Collision.IsEmpty ? $" [collision 0x{piece.Collision.Bits:X}]" : "";
                     ImGui.TextUnformatted($"{piece.Name}: {kind} @ layer {piece.Layer:0.###}{role}");
                 }
                 break;

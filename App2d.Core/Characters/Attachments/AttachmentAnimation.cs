@@ -16,13 +16,14 @@ public readonly record struct AttachmentTrack(string Piece, Func<Attachment?, fl
     public static AttachmentTrack Frames(string piece, AnimationClip2D<Attachment> frames) =>
         new(piece, (_, time) => frames[frames.GetFrameIndexAtTime(time)]);
 
-    /// <summary>Modifies a matching mounted shape relative to the geometry supplied by the current state.</summary>
-    public static AttachmentTrack ModifyShape<TShape>(string piece, Func<TShape, float, TShape> sample) where TShape : Shape2D =>
+    /// <summary>Modifies a matching mounted shape relative to the geometry supplied by the current state; null hides it.</summary>
+    public static AttachmentTrack ModifyShape<TShape>(string piece, Func<TShape, float, TShape?> sample) where TShape : Shape2D =>
         new(piece, (basis, time) =>
         {
             if (basis is not MountedShape { Shape: TShape shape } mounted) return basis;
-            var result = sample(shape, time);
-            return ReferenceEquals(result, shape) ? mounted : mounted with { Shape = result };
+            return sample(shape, time) is { } result
+                ? (ReferenceEquals(result, shape) ? mounted : mounted with { Shape = result })
+                : null;
         });
 }
 
@@ -100,7 +101,6 @@ public sealed record AnimatedAttachment(string Default, ImmutableDictionary<stri
                     break;
                 }
             }
-            if (current is not null && !Attachment.IsVisible(current)) current = null;
             if (drawn is null)
             {
                 if (ReferenceEquals(current, piece)) continue;
@@ -113,7 +113,7 @@ public sealed record AnimatedAttachment(string Default, ImmutableDictionary<stri
         {
             if (Contains(pieces, track.Piece)) continue;
             var added = track.Sample(null, time);
-            if (added is null || !Attachment.IsVisible(added)) continue;
+            if (added is null) continue;
             drawn ??= [.. pieces];
             drawn.Add(added);
         }

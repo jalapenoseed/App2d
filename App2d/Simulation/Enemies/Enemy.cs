@@ -159,7 +159,7 @@ public sealed class Enemy : ICombatant
     /// <summary>The action as this enemy performs it: with its weapon's speed, and on a swing the weapon's damage and reach.</summary>
     private ResolvedAction Resolve(CharacterAction action) => Type.Weapon is not { } weapon ? Character.Resolve(action)
         : action.Hits.IsDefaultOrEmpty ? Character.Resolve(action, weapon.Speed)
-        : weapon.ResolveMelee(Character, action, PersonSkeleton.RightGrip);
+        : weapon.ResolveMelee(Character, action, weapon.MeleeMount(Player.WeaponHand.Right));
 
     private void EndCombo()
     {
@@ -445,7 +445,7 @@ public sealed class Enemy : ICombatant
     {
         get
         {
-            if (!IsAlive || _reaction.Staggered || Type.Guard < 0)
+            if (!IsAlive || _reaction.Staggered || !Colliders.HasGuard)
             {
                 return false;
             }

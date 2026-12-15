@@ -2,6 +2,7 @@ using App2d.Core.Animation;
 using App2d.Cast.Skeletons;
 using App2d.Core.Characters;
 using App2d.Core.Characters.Attachments;
+using App2d.Core.Collision;
 using App2d.Core.Geometry.Meshes;
 using App2d.Core.Geometry.Shapes;
 using App2d.Core.Mathematics.Transforms;
@@ -402,7 +403,7 @@ public static class PersonWardrobe
             new PartSolid("scavenged-shell/back", ScavengedShellBackSolid, Mat("gear/boot-sole"), -0.06f),
             new PartSolid("scavenged-shell/rim", ScavengedShellRimSolid, Mat("shields/shell-rim"), -0.06f)
             {
-                Collider = ColliderUse.Guard,
+                Collision = CollisionMask.Guard,
                 Silhouette = ScavengedShellGuardSilhouette
             },
             new PartSolid("scavenged-shell/dome", ScavengedShellDomeSolid, Mat("shields/shell-dome"), -0.06f),
@@ -411,7 +412,7 @@ public static class PersonWardrobe
             new PartSolid("scavenged-shell/upper-scute", ScavengedShellUpperScuteSolid, Mat("shields/shell-scute"), -0.06f),
         ])
         {
-            Colliders = [PartCollider.FromPiece("shell-bash", ColliderUse.Attack, "scavenged-shell/rim", new(0.28f, 0f))]
+            Colliders = [PartCollider.FromPiece("shell-bash", CollisionMask.Attack, "scavenged-shell/rim", new(0.28f, 0f))]
         }, source);
 
         resources.Register("props/sheath", () => new CharacterPart("props/sheath",
@@ -424,7 +425,7 @@ public static class PersonWardrobe
         resources.Register("weapons/sword", () => new CharacterPart("weapons/sword",
         [
             new PartShape("sword/mesh-1", SwordGuardShape, Mat("weapons/sword-guard")) { Thickness = 0.06f },
-            new PartShape("sword/mesh-2", SwordBladeShape, Mat("weapons/sword-blade")) { Thickness = 0.03f, Collider = ColliderUse.Attack },
+            new PartShape("sword/mesh-2", SwordBladeShape, Mat("weapons/sword-blade")) { Thickness = 0.03f, Collision = CollisionMask.Attack },
             new PartPath("sword/shape-1", [new(-0.055f, 0f), new(0.025f, 0f)], Mat("weapons/sword-grip")),
         ]) { Tip = SwordTip }, source);
 
@@ -433,7 +434,7 @@ public static class PersonWardrobe
             new PartShape("hammer/mesh-1", HammerShape1, Mat("weapons/hammer-haft")) { Thickness = 0.049f },
             new PartShape("hammer/mesh-2", HammerShape2, Mat("weapons/hammer-grip")) { Thickness = 0.066f },
             new PartShape("hammer/mesh-3", HammerShape3, Mat("weapons/hammer-collar")) { Thickness = 0.075f },
-            new PartShape("hammer/mesh-4", HammerShape4, Mat("weapons/hammer-block")) { Thickness = 0.235f, Collider = ColliderUse.Attack },
+            new PartShape("hammer/mesh-4", HammerShape4, Mat("weapons/hammer-block")) { Thickness = 0.235f, Collision = CollisionMask.Attack },
             new PartShape("hammer/mesh-5", HammerShape5, Mat("weapons/hammer-face")) { Thickness = 0.25f },
             new PartShape("hammer/mesh-6", HammerShape6, Mat("weapons/hammer-face")) { Thickness = 0.25f },
             new PartShape("hammer/mesh-7", HammerShape7, Mat("weapons/hammer-band")) { Thickness = 0.247f },
@@ -442,13 +443,13 @@ public static class PersonWardrobe
         resources.Register("weapons/short-spear", () => new CharacterPart("weapons/short-spear",
         [
             new PartPath("short-spear/shaft", [new(-.43f, 0), new(.65f, 0)], Mat("weapons/short-spear-shaft")),
-            new PartShape("short-spear/head", ShortSpearHeadShape, Mat("weapons/short-spear-head")) { Thickness = .035f, Collider = ColliderUse.Attack },
+            new PartShape("short-spear/head", ShortSpearHeadShape, Mat("weapons/short-spear-head")) { Thickness = .035f, Collision = CollisionMask.Attack },
         ]) { Tip = new(.85f, 0) }, source);
 
         resources.Register("weapons/axe", () => new CharacterPart("weapons/axe",
         [
             new PartPath("axe/haft", [new(-.22f, -.02f), new(.88f, 0)], Mat("weapons/axe-haft")),
-            new PartShape("axe/head", AxeHeadShape, Mat("weapons/axe-head")) { Thickness = .05f, Collider = ColliderUse.Attack },
+            new PartShape("axe/head", AxeHeadShape, Mat("weapons/axe-head")) { Thickness = .05f, Collision = CollisionMask.Attack },
         ]) { Tip = new(.96f, 0) }, source);
 
         resources.Register("weapons/spear", () => new CharacterPart("weapons/spear",
@@ -458,13 +459,13 @@ public static class PersonWardrobe
             new PartSolid("spear/mesh-3", SpearMesh3, Mat("weapons/spear-collar")),
             new PartSolid("spear/mesh-4", SpearMesh4, Mat("weapons/spear-point"))
             {
-                Collider = ColliderUse.Attack,
-                Silhouette = Triangle2D.Create(new(1.1f, -0.076f), new(1.38f, 0f), new(1.1f, 0.076f))
+                Collision = CollisionMask.Attack,
+                Silhouette = Triangle2D.Create(new(0.45f, -0.076f), new(1.38f, 0f), new(0.45f, 0.076f))
             },
         ])
         {
             Tip = SpearTip,
-            Colliders = [new("reach", ColliderUse.Trigger, Circle2D.Create(.35f), SpearTip)]
+            Colliders = [new("reach", CollisionMask.Trigger, Circle2D.Create(.35f), SpearTip)]
         }, source);
 
         resources.Register("weapons/throwing-rock", () => new CharacterPart("weapons/throwing-rock",
@@ -474,7 +475,7 @@ public static class PersonWardrobe
 
         resources.Register("weapons/wooden-club", () => new CharacterPart("weapons/wooden-club",
         [
-            new PartShape("wooden-club/mesh-1", WoodenClubShape, Mat("weapons/oak-club")) { Thickness = 0.09f, Collider = ColliderUse.Attack },
+            new PartShape("wooden-club/mesh-1", WoodenClubShape, Mat("weapons/oak-club")) { Thickness = 0.09f, Collision = CollisionMask.Attack },
         ]) { Tip = WoodenClubTip }, source);
     }
 

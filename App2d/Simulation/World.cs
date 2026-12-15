@@ -12,37 +12,58 @@ using System.Collections.Immutable;
 namespace App2d.Simulation;
 
 /// <summary>
-/// The collision layers of a world. A collider's layer says what it is, and its mask which layers it meets; two colliders
-/// touch only when each one's mask takes the other's layer. That table is the whole of who can hit whom: nothing else
-/// filters by kind.
+/// The collision layers of a world. Bits 0..3 are shared environment layers; Team 0 (player) and Team 1 (enemy) occupy
+/// consecutive 4-bit lanes (<see cref="CollisionMask.Body"/>, <see cref="CollisionMask.Hurt"/>,
+/// <see cref="CollisionMask.Guard"/>, <see cref="CollisionMask.Attack"/>).
 /// </summary>
 public static class Layers
 {
     /// <summary>Terrain, platforms and placed objects.</summary>
     public static readonly CollisionMask World = CollisionMask.DefaultLayer;
-    /// <summary>The player's body: what moves through the world and, having no finer shape, where the player is hit.</summary>
-    public static readonly CollisionMask Player = CollisionMask.Layer(1);
-    /// <summary>An enemy's body: what moves through the world. Enemies are hit on <see cref="EnemyHurt"/>, not here.</summary>
-    public static readonly CollisionMask Enemy = CollisionMask.Layer(2);
-    /// <summary>Where an enemy can be hit.</summary>
-    public static readonly CollisionMask EnemyHurt = CollisionMask.Layer(3);
-    /// <summary>What an enemy stops a blow with, while it is up.</summary>
-    public static readonly CollisionMask EnemyGuard = CollisionMask.Layer(4);
-    /// <summary>What the player hits with: swings, arrows, spells.</summary>
-    public static readonly CollisionMask PlayerAttack = CollisionMask.Layer(5);
-    /// <summary>What an enemy hits with: its swings and what it shoots or throws.</summary>
-    public static readonly CollisionMask EnemyAttack = CollisionMask.Layer(6);
     /// <summary>World triggers and sensors: checkpoints, the goal, and placed pickups or zones.</summary>
-    public static readonly CollisionMask Trigger = CollisionMask.Layer(7);
-    /// <summary>What the player stops a blow with, such as an equipped shield, while it is up.</summary>
-    public static readonly CollisionMask PlayerGuard = CollisionMask.Layer(8);
+    public static readonly CollisionMask Trigger = CollisionMask.Trigger;
 
-    /// <summary>The player's body meets the world and what enemies hit with.</summary>
-    public static readonly CollisionMask PlayerMask = World.With(EnemyAttack);
+    /// <summary>The player's terrain-movement body (also meets world triggers).</summary>
+    public static readonly CollisionMask Player = CollisionMask.Body.ForTeam(0);
+    /// <summary>Where the player can be hit: pose-driven body hurtboxes.</summary>
+    public static readonly CollisionMask PlayerHurt = CollisionMask.Hurt.ForTeam(0);
+    /// <summary>What the player stops a blow with, such as an equipped shield, while it is up.</summary>
+    public static readonly CollisionMask PlayerGuard = CollisionMask.Guard.ForTeam(0);
+    /// <summary>What the player hits with: swings, arrows, spells.</summary>
+    public static readonly CollisionMask PlayerAttack = CollisionMask.Attack.ForTeam(0);
+
+    /// <summary>An enemy's terrain-movement body.</summary>
+    public static readonly CollisionMask Enemy = CollisionMask.Body.ForTeam(1);
+    /// <summary>Where an enemy can be hit.</summary>
+    public static readonly CollisionMask EnemyHurt = CollisionMask.Hurt.ForTeam(1);
+    /// <summary>What an enemy stops a blow with, while it is up.</summary>
+    public static readonly CollisionMask EnemyGuard = CollisionMask.Guard.ForTeam(1);
+    /// <summary>What an enemy hits with: its swings and what it shoots or throws.</summary>
+    public static readonly CollisionMask EnemyAttack = CollisionMask.Attack.ForTeam(1);
+
+    /// <summary>The player's terrain body meets the world and world triggers; combat hits land on <see cref="PlayerHurt"/>.</summary>
+    public static readonly CollisionMask PlayerMask = World | Trigger;
+
+    public static int Team(Faction side) => side == Faction.Player ? 0 : 1;
+    public static CollisionMask Hurt(Faction side) => CollisionMask.Hurt.ForTeam(Team(side));
+    public static CollisionMask Guard(Faction side) => CollisionMask.Guard.ForTeam(Team(side));
     /// <summary>The layer a side's attacks are on.</summary>
-    public static CollisionMask Attack(Faction side) => side == Faction.Player ? PlayerAttack : EnemyAttack;
+    public static CollisionMask Attack(Faction side) => CollisionMask.Attack.ForTeam(Team(side));
     /// <summary>The layers a side's attacks land on.</summary>
-    public static CollisionMask Targets(Faction side) => side == Faction.Player ? EnemyHurt.With(EnemyGuard) : Player.With(PlayerGuard);
+    public static CollisionMask Targets(Faction side) => (CollisionMask.Hurt | CollisionMask.Guard).ForTeam(1 - Team(side));
+
+    /// <summary>Resolves a lane-0 role bit into a concrete <c>(CollisionLayer, CollisionMask)</c> pair for <paramref name="side"/>.</summary>
+    public static (CollisionMask Layer, CollisionMask Mask) Filter(CollisionMask role, Faction side)
+    {
+        var team = Team(side);
+        var otherTeam = 1 - team;
+        var layer = role.ForTeam(team);
+        var mask = CollisionMask.None;
+        if (role.Overlaps(CollisionMask.Attack)) mask |= (CollisionMask.Hurt | CollisionMask.Guard).ForTeam(otherTeam);
+        if (role.Overlaps(CollisionMask.Hurt | CollisionMask.Guard)) mask |= CollisionMask.Attack.ForTeam(otherTeam);
+        if (role.Overlaps(CollisionMask.Trigger)) mask |= Player | Enemy;
+        return (layer, mask);
+    }
 }
 
 /// <summary>Where a returning player resumes: the checkpoint and health they saved with.</summary>

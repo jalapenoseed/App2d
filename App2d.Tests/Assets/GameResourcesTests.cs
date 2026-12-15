@@ -58,14 +58,15 @@ public sealed class GameResourcesTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null, "character part")]
-    [InlineData(ColliderUse.Guard, "Attack")]
-    [InlineData(ColliderUse.Attack, "Guard")]
-    public void LoadingAShieldRequiresItsAuthoredGuardAndBash(ColliderUse? role, string missing)
+    [InlineData(0u, "character part")]
+    [InlineData(1u << 6, "Attack")]
+    [InlineData(1u << 7, "Guard")]
+    public void LoadingAShieldRequiresItsAuthoredGuardAndBash(uint roleBits, string missing)
     {
+        var role = roleBits == 0 ? CollisionMask.None : roleBits == (1u << 6) ? CollisionMask.Guard : CollisionMask.Attack;
         using var resources = new GameResources(_root);
-        var part = role is null ? null : new CharacterPart("test-shell",
-            [new PartShape("rim", AxisAlignedRectangle2D.FromSize(1, 1), new()) { Collider = role }]);
+        var part = role.IsEmpty ? null : new CharacterPart("test-shell",
+            [new PartShape("rim", AxisAlignedRectangle2D.FromSize(1, 1), new()) { Collision = role }]);
         WeaponDefinition item = new("test-shield", "test-shield", "Test shield", SwingStyle.Shield,
             default, 1, 1f, _ => []) { Part = part };
         resources.Register(item.Id, () => item, "test");
@@ -73,7 +74,7 @@ public sealed class GameResourcesTests : IDisposable
         var error = Assert.Throws<InvalidDataException>(() => resources.Get<WeaponDefinition>(item.Id));
         Assert.Contains(item.Id, error.Message);
         Assert.Contains(missing, error.Message);
-        if (role == ColliderUse.Guard)
+        if (role == CollisionMask.Guard)
         {
             var passive = item with { Id = "parrying-sword", Kind = "parrying-sword", Style = SwingStyle.Slash };
             resources.Register(passive.Id, () => passive, "test");
@@ -148,7 +149,7 @@ public sealed class GameResourcesTests : IDisposable
         var muzzle = Circle2D.Create(.5f, new(1, 0));
         var part = new CharacterPart("launcher", [new PartShape("muzzle", muzzle, new())])
         {
-            Colliders = [PartCollider.FromPiece("trigger", ColliderUse.Trigger, "muzzle", new(2, 1))],
+            Colliders = [PartCollider.FromPiece("trigger", CollisionMask.Trigger, "muzzle", new(2, 1))],
             LaunchPoint = new(3, 1)
         };
         var skeleton = new Skeleton2D(new Joint2D("body", Skeleton2D.NoParent, default))
@@ -209,20 +210,20 @@ public sealed class GameResourcesTests : IDisposable
         var shell = GameResources.Shared.Get<CharacterPart>("shields/scavenged-shell");
         var shellColliders = shell.EffectiveColliders();
         Assert.Equal(2, shellColliders.Length);
-        var guardCollider = Assert.Single(shellColliders, c => c.Use == Core.Characters.ColliderUse.Guard);
-        var bashCollider = Assert.Single(shellColliders, c => c.Use == Core.Characters.ColliderUse.Attack);
+        var guardCollider = Assert.Single(shellColliders, c => c.Collision.Overlaps(CollisionMask.Guard));
+        var bashCollider = Assert.Single(shellColliders, c => c.Collision.Overlaps(CollisionMask.Attack));
         Assert.IsType<CompositeShape2D>(guardCollider.Shape);
         Assert.Same(guardCollider.Shape, bashCollider.Shape);
 
         var spear = GameResources.Shared.Get<CharacterPart>("weapons/spear");
-        var spearTipCollider = Assert.Single(spear.EffectiveColliders(), c => c.Use == Core.Characters.ColliderUse.Attack);
+        var spearTipCollider = Assert.Single(spear.EffectiveColliders(), c => c.Collision.Overlaps(CollisionMask.Attack));
         Assert.IsType<Triangle2D>(spearTipCollider.Shape);
-        Assert.Single(spear.EffectiveColliders(), c => c.Use == Core.Characters.ColliderUse.Trigger);
+        Assert.Single(spear.EffectiveColliders(), c => c.Collision.Overlaps(CollisionMask.Trigger));
 
         var sword = GameResources.Shared.Get<CharacterPart>("weapons/sword");
         var swordBladeCollider = Assert.Single(sword.EffectiveColliders());
         Assert.Equal("sword/mesh-2", swordBladeCollider.Name);
-        Assert.Equal(Core.Characters.ColliderUse.Attack, swordBladeCollider.Use);
+        Assert.Equal(CollisionMask.Attack, swordBladeCollider.Collision);
         Assert.IsType<CompositeShape2D>(swordBladeCollider.Shape);
     }
 

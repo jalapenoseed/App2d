@@ -1,6 +1,9 @@
+using App2d.Core.Collision;
+using App2d.Core.Geometry.Bounds;
 using App2d.Core.Geometry.Curves;
 using App2d.Core.Geometry.Meshes;
 using App2d.Core.Geometry.Meshes.Tessellation;
+using App2d.Core.Geometry.Primitives;
 using App2d.Core.Geometry.Shapes;
 using App2d.Core.Geometry.Transforms;
 using App2d.Core.Kinematics;
@@ -18,9 +21,6 @@ namespace App2d.Core.Characters.Attachments;
 /// </summary>
 public abstract record Attachment(string Name, RenderMaterial2D Material, float Layer)
 {
-    internal static bool IsVisible(Attachment piece) =>
-        piece is not MountedShape { Shape: Ellipse2D ellipse } || (ellipse.Radii.X > 0 && ellipse.Radii.Y > 0);
-
     /// <summary>
     /// This piece for a skeleton that numbers its joints and mounts differently, as a <see cref="SkeletonGraft2D"/> does, at a
     /// size; null when a joint or mount it is drawn on is gone there. A line's width is kept at any size.
@@ -35,6 +35,11 @@ public abstract record Attachment(string Name, RenderMaterial2D Material, float 
 /// <summary>A piece placed as a whole in one mount's coordinate frame.</summary>
 public abstract record MountedAttachment(string Name, MountId Mount, RenderMaterial2D Material, float Layer) : Attachment(Name, Material, Layer)
 {
+    /// <summary>Lane-0 combat/trigger collision role bits carried directly by this visual piece (<see cref="CollisionMask.None"/> when purely visual).</summary>
+    public CollisionMask Collision { get; init; }
+    /// <summary>Optional logical group name so a single hit window can activate several visual shapes together (e.g. skull + horns).</summary>
+    public string? CollisionGroup { get; init; }
+
     /// <summary>Maps the authored geometry into the mount's local axes.</summary>
     public Similarity2D LocalTransform
     {
@@ -45,6 +50,9 @@ public abstract record MountedAttachment(string Name, MountId Mount, RenderMater
             field = value;
         }
     } = Similarity2D.Identity;
+
+    /// <summary>The mount-local 2D collision shape matching this visual piece (before <see cref="LocalTransform"/>).</summary>
+    public abstract Shape2D CollisionShape();
 
     /// <summary>Applies another placement in mount-local coordinates, after this piece's current placement.</summary>
     public MountedAttachment Transformed(Similarity2D transform) =>
@@ -80,13 +88,18 @@ public sealed record MountedShape(string Name, MountId Mount, Shape2D Shape, Ren
     public const int RoundSegments = ShapePainter2D.RoundSegments;
 
     private IndexedMesh3D? _extrudedSolid;
+    private Shape2D? _collisionShape;
 
     public Shape2D Shape
     {
         get;
         init
         {
-            if (!ReferenceEquals(field, value)) _extrudedSolid = null;
+            if (!ReferenceEquals(field, value))
+            {
+                _extrudedSolid = null;
+                _collisionShape = null;
+            }
             field = value;
         }
     } = Shape;
@@ -112,6 +125,9 @@ public sealed record MountedShape(string Name, MountId Mount, Shape2D Shape, Ren
         Span<Vector2f> buffer = count <= 64 ? stackalloc Vector2f[count] : new Vector2f[count];
         foreach (var vertex in Shape.GetOutlineVerts(buffer, RoundSegments)) points.Add(place.TransformPoint(vertex));
     }
+
+    public override Shape2D CollisionShape() =>
+        _collisionShape ??= PartShape.ToCollisionShape(Shape, ShapeBounds2D.Calculate(Shape));
 }
 
 /// <summary>One corner of a <see cref="SkinnedShape"/>: a point in a mount's own axes, at a layer on top of that mount's.</summary>
@@ -180,7 +196,12 @@ public sealed record JointPath(string Name, ImmutableArray<JointId> Joints, Rend
 
 /// <summary>A line of straight segments drawn in a mount's own axes, such as the wrap on a sword's grip.</summary>
 public sealed record MountedPath(string Name, MountId Mount, ImmutableArray<Vector2f> Points, RenderMaterial2D Material, float Layer = 0)
-    : MountedAttachment(Name, Mount, Material, Layer);
+    : MountedAttachment(Name, Mount, Material, Layer)
+{
+    private Shape2D? _collisionShape;
+
+    public override Shape2D CollisionShape() => _collisionShape ??= PartPath.ToCollisionShape(Points, Material);
+}
 
 /// <summary>Displaces a solid's vertices in its local axes while preserving the rest mesh's topology and material coordinates.</summary>
 public delegate void SolidDeformation3D(MountedSolid solid, PosedSkeleton2D pose, Span<Vector3f> vertices, float time);
@@ -192,13 +213,13 @@ public delegate void SolidDeformation3D(MountedSolid solid, PosedSkeleton2D pose
 /// </summary>
 public sealed record MountedSolid(string Name, MountId Mount, IndexedMesh3D Solid, RenderMaterial2D Material, float Layer = 0) : MountedAttachment(Name, Mount, Material, Layer)
 {
+    private Shape2D? _collisionShape;
+
     public SolidDeformation3D? Deform { get; init; }
+    /// <summary>Optional exact 2D silhouette for collision when this solid participates in 2D contacts.</summary>
+    public Shape2D? Silhouette { get; init; }
 
-    /// <summary>A solid made by pushing a flat 2D outline out to a thickness.</summary>
-    public static MountedSolid Extruded(string name, MountId mount, ReadOnlySpan<Vector2f> outline, float thickness, RenderMaterial2D material, float layer = 0) =>
-        new(name, mount, MeshGenerators3D.Extrude(outline, thickness), material, layer);
-
-    /// <summary>A solid made by pushing a flat outline out to a thickness.</summary>
-    public static MountedSolid Extruded(string name, MountId mount, IEnumerable<Vector3f> outline, float thickness, RenderMaterial2D material, float layer = 0) =>
-        new(name, mount, MeshGenerators3D.Extrude(MeshGenerators3D.CounterClockwise(outline), thickness), material, layer);
+    public override Shape2D CollisionShape() => _collisionShape ??= Silhouette is { } silhouette
+        ? PartShape.ToCollisionShape(silhouette, Rect2f.FromProjectedXY(Solid.Vertices))
+        : PartShape.BoundsRectangle(Rect2f.FromProjectedXY(Solid.Vertices));
 }

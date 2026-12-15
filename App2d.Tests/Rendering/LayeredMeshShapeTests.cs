@@ -1,5 +1,6 @@
 using App2d.Core.Characters;
 using App2d.Core.Characters.Attachments;
+using App2d.Core.Geometry.Meshes;
 using App2d.Core.Geometry.Shapes;
 using App2d.Core.Kinematics;
 using App2d.Core.Mathematics.Transforms;
@@ -177,7 +178,7 @@ public sealed class LayeredMeshShapeTests
             shape,
             shape with { Thickness = .15f },
             new MountedPath("stripe", 0, [new(0, -1), new(0, 1)], material),
-            MountedSolid.Extruded("solid", 0, corners.AsSpan(), .15f, material),
+            new MountedSolid("solid", 0, MeshGenerators3D.Extrude(corners, .15f), material),
             new SkinnedShape("skin", skin, [.. skin.Vertices.ToArray().Select(point => new SkinCorner(0, point))], material)
         ];
         foreach (var piece in pieces)

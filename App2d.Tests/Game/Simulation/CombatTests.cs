@@ -78,7 +78,8 @@ public sealed class CombatTests
             return collider;
         }
 
-        public Collider2D Hurt(Fighter enemy, Vector2f offset) => Sensor(enemy.Body.Position + offset, new(10, 10), Layers.EnemyHurt, Layers.PlayerAttack, enemy.Id);
+        public Collider2D Hurt(Fighter fighter, Vector2f offset) =>
+            Sensor(fighter.Body.Position + offset, new(10, 10), Layers.Hurt(fighter.Faction), Layers.Attack(fighter.Faction == Faction.Player ? Faction.Enemy : Faction.Player), fighter.Id);
         public Collider2D Guard(Fighter enemy, Vector2f offset) => Sensor(enemy.Body.Position + offset, new(4, 20), Layers.EnemyGuard, Layers.PlayerAttack, enemy.Id);
 
         public (Collider2D Collider, Attack Attack) Swing(Fighter attacker, Vector2f position, Vector2f size, int damage = 2)
@@ -139,9 +140,9 @@ public sealed class CombatTests
     {
         using var world = Duel(Roster.ShieldDefender, new(0, 28));
         var defender = Assert.Single(world.Level.Enemies.All);
-        var bash = defender.Colliders.Find("shell-bash")!;
-        var rim = defender.Colliders.Find("scavenged-shell/rim")!;
-        Assert.Same(rim, defender.Colliders.At(defender.Type.Guard));
+        var bash = defender.Colliders.Find("shell-bash", CollisionMask.Attack)!;
+        var rim = defender.Colliders.Find("scavenged-shell/rim", CollisionMask.Guard)!;
+        Assert.True(defender.Colliders.HasGuard);
 
         var startingHealth = world.Player.Health.Current;
         for (var tick = 0; tick < 240; tick++)
@@ -206,7 +207,7 @@ public sealed class CombatTests
         var owner = new Fighter(arena, side, default);
         var player = side == Faction.Player;
         var target = new Fighter(arena, player ? Faction.Enemy : Faction.Player, default);
-        if (player) arena.Hurt(target, default);
+        arena.Hurt(target, default);
 
         // Two boxes cover the first blow. The second blow reuses the first box.
         var shape = AxisAlignedRectangle2D.FromSize(10, 10);
@@ -214,9 +215,9 @@ public sealed class CombatTests
         {
             Hits =
             [
-                new("first", .1f, .2f, 0, new(2, Sword: true)),
-                new("first", .1f, .2f, 1, new(2, Sword: true)),
-                new("second", .3f, .4f, 0, new(3, "heavy"))
+                new("first", .1f, .2f, "one", new(2, Sword: true)),
+                new("first", .1f, .2f, "two", new(2, Sword: true)),
+                new("second", .3f, .4f, "one", new(3, "heavy"))
             ]
         };
         var character = new Combatant
@@ -225,8 +226,8 @@ public sealed class CombatTests
             Actions = [action],
             Colliders =
             [
-                CharacterCollider.OnBody("one", ColliderUse.Attack, shape),
-                CharacterCollider.OnBody("two", ColliderUse.Attack, shape)
+                CharacterCollider.OnBody("one", CollisionMask.Attack, shape),
+                CharacterCollider.OnBody("two", CollisionMask.Attack, shape)
             ]
         };
         var pose = CharacterPose.Sample(character.Skeleton, action.Clip, 0);
@@ -266,7 +267,7 @@ public sealed class CombatTests
         Assert.Equal(5, target.Health.Current);
         stop();
         var fresh = new Fighter(arena, target.Faction, default);
-        if (player) arena.Hurt(fresh, default);
+        arena.Hurt(fresh, default);
         arena.Combat.Resolve();
         Assert.Equal(10, fresh.Health.Current);
     }
@@ -356,6 +357,7 @@ public sealed class CombatTests
         var arena = new Arena();
         var player = new Fighter(arena, Faction.Player, new(0, 0));
         var enemy = new Fighter(arena, Faction.Enemy, new(20, 0));
+        arena.Hurt(player, default);
         arena.Hurt(enemy, default);
         var (club, _) = arena.Swing(enemy, new(0, 0), new(12, 12), damage: 3);
         arena.Swing(player, new(20, 0), new(12, 12));
@@ -470,5 +472,27 @@ public sealed class CombatTests
         Assert.True(Assert.Single(ended).Blocked);
         Assert.Equal(10, enemy.Health.Current);
         Assert.Empty(shots.Flying);
+    }
+
+    [Fact]
+    public void CombinedHurtAndAttackBitsOnOneVisualPieceRegisterBothSensorsAndRespectTeamLanes()
+    {
+        using var world = Duel(Roster.BabyTriceratops, new(0, 28));
+        var dino = Assert.Single(world.Level.Enemies.All);
+        var hurtHead = dino.Colliders.Find("head", CollisionMask.Hurt);
+        var attackHead = dino.Colliders.Find("head", CollisionMask.Attack);
+        Assert.NotNull(hurtHead);
+        Assert.NotNull(attackHead);
+        Assert.Same(hurtHead.Definition.Shape, attackHead.Definition.Shape);
+        Assert.Equal(Layers.EnemyHurt, hurtHead.Collider.CollisionLayer);
+        Assert.Equal(Layers.EnemyAttack, attackHead.Collider.CollisionLayer);
+        Assert.True(hurtHead.Enabled);
+        Assert.False(attackHead.Enabled);
+
+        // Player terrain body stays on Layers.Player (terrain/triggers only), while pose hurtboxes sit on Layers.PlayerHurt.
+        Assert.Equal(Layers.Player, world.Player.Body.CollisionLayer);
+        Assert.False(Layers.Targets(Faction.Enemy).Overlaps(world.Player.Body.CollisionLayer));
+        Assert.Contains(world.Physics.CollisionSystem.Colliders,
+            c => c.EntityId == world.Player.Id && c.IsEnabled && c.CollisionLayer == Layers.PlayerHurt);
     }
 }

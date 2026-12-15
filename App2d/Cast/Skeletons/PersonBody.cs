@@ -1,4 +1,5 @@
 using App2d.Core.Characters.Attachments;
+using App2d.Core.Collision;
 using App2d.Core.Geometry.Shapes;
 using App2d.Core.Rendering;
 using System.Collections.Immutable;
@@ -67,14 +68,18 @@ public static class PersonBody
             new JointPath("right-leg", [RightHip, RightKnee, RightFoot], limbInk),
             new MountedShape("body", BodyArt, SimplePolygon2D.Create(Torso.Select(corner => corner * size + lift)), Filled(shirt, 0.045f))
             {
+                Collision = CollisionMask.Hurt,
                 Effects = spottedHide ? [new ClippedMarkingsEffect([.. SpottedHide.Select(mark =>
                     new PaintPatch(mark.Fill, [.. mark.Corners.Select(corner => corner * size + lift)]))])] : [],
             },
-            new MountedShape("head", HeadArt, Ellipse2D.Create(new Vector2f(0.28f, 0.29f) * head), Filled(skin, 0.045f), -0.12f),
-            new MountedShape("left-hand", LeftHandArt, hand, Filled(skin, 0.012f), -0.004f),
-            new MountedShape("right-hand", RightHandArt, hand, Filled(skin, 0.012f), -0.004f),
-            new MountedShape("left-foot", LeftFootArt, foot, Filled(skin, 0.012f), -0.004f),
-            new MountedShape("right-foot", RightFootArt, foot, Filled(skin, 0.012f), -0.004f),
+            new MountedShape("head", HeadArt, Ellipse2D.Create(new Vector2f(0.28f, 0.29f) * head), Filled(skin, 0.045f), -0.12f)
+            {
+                Collision = CollisionMask.Hurt,
+            },
+            new MountedShape("left-hand", LeftHandArt, hand, Filled(skin, 0.012f), -0.004f) { Collision = CollisionMask.Attack },
+            new MountedShape("right-hand", RightHandArt, hand, Filled(skin, 0.012f), -0.004f) { Collision = CollisionMask.Attack },
+            new MountedShape("left-foot", LeftFootArt, foot, Filled(skin, 0.012f), -0.004f) { Collision = CollisionMask.Hurt },
+            new MountedShape("right-foot", RightFootArt, foot, Filled(skin, 0.012f), -0.004f) { Collision = CollisionMask.Hurt },
         ];
     }
 }

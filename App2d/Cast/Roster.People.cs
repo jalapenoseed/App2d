@@ -24,22 +24,6 @@ public static partial class Roster
     /// <summary>The body a caveman moves with through the level.</summary>
     private static readonly Rectangle2D CavemanMovement = Rectangle2D.FromSize(.353f, 2.01f, new(0, 1.005f));
 
-    /// <summary>Where a caveman can be hurt: body, head and legs.</summary>
-    private static readonly ImmutableArray<CharacterCollider> CavemanHurt =
-    [
-        CharacterCollider.OnJoint("body", ColliderUse.Hurt, Rectangle2D.FromSize(.469f, .8975f), PersonSkeleton.Hips, new(-.02273f, .30875f)),
-        CharacterCollider.OnJoint("head", ColliderUse.Hurt, Rectangle2D.FromSize(.6f, .6f), PersonSkeleton.Head),
-        CharacterCollider.OnJoint("legs", ColliderUse.Hurt, Rectangle2D.FromSize(.3308f, .842f), PersonSkeleton.LeftHip, new(.0954f, -.351f)),
-    ];
-
-    /// <summary>Where a person at the standard size can be hurt: body, head and legs.</summary>
-    private static readonly ImmutableArray<CharacterCollider> PersonHurt =
-    [
-        CharacterCollider.OnJoint("body", ColliderUse.Hurt, Rectangle2D.FromSize(.46f, .93f), PersonSkeleton.Hips, new(-.02165f, .325f)),
-        CharacterCollider.OnJoint("head", ColliderUse.Hurt, Rectangle2D.FromSize(.6f, .6f), PersonSkeleton.Head),
-        CharacterCollider.OnJoint("legs", ColliderUse.Hurt, Rectangle2D.FromSize(.332f, .92f), PersonSkeleton.LeftHip, new(.096f, -.39f)),
-    ];
-
     /// <summary>The clips of someone on foot who can run: the person's own, around the walk and idle given.</summary>
     private static Dictionary<string, SkeletonClip2D> PersonRoles(SkeletonClip2D walk, SkeletonClip2D? idle = null, bool jump = true)
     {
@@ -62,7 +46,6 @@ public static partial class Roster
     {
         var skeleton = PersonSkeleton.Build(1.2f, 1.12f, 1.15f, .8f);
         var spear = resources.Get<CharacterPart>("weapons/spear");
-        var spearColliders = CharacterCollider.FromPart(spear, PersonSkeleton.RightGrip);
         var character = new Combatant
         {
             Name = SpearGuardKey,
@@ -82,17 +65,10 @@ public static partial class Roster
             },
             Actions =
             [
-                new("attack", EnemyClips.Thrust) { Hits = [Hit("spear-tip", EnemyClips.Thrust, "strike", "recover", 0, new())], Cues = [Cue("swing", EnemyClips.Thrust, "strike", "swing")] },
+                new("attack", EnemyClips.Thrust) { Hits = [Hit("spear-tip", EnemyClips.Thrust, "strike", "recover", "spear", new())], Cues = [Cue("swing", EnemyClips.Thrust, "strike", "swing")] },
             ],
             Movement = Rectangle2D.FromSize(.5f, 1.866f, new(0, .933f)),
-            Colliders =
-            [
-                spearColliders[0],
-                CharacterCollider.OnJoint("body", ColliderUse.Hurt, Rectangle2D.FromSize(.424f, 1.008f), PersonSkeleton.Hips, new(-.01732f, .364f)),
-                CharacterCollider.OnJoint("head", ColliderUse.Hurt, Rectangle2D.FromSize(.6f, .6f), PersonSkeleton.Head),
-                CharacterCollider.OnJoint("legs", ColliderUse.Hurt, Rectangle2D.FromSize(.3224f, 1.076f), PersonSkeleton.LeftHip, new(.0912f, -.468f)),
-                spearColliders[1],
-            ],
+            Colliders = PersonLegHurt(1.2f, .8f),
         };
         return new("Spear guard", character, new() { WalkSpeed = .9f, Range = 2.1f, Cooldown = 1.1f }) { EditorColor = new(150, 190, 230) };
     }
@@ -124,10 +100,7 @@ public static partial class Roster
                 new("attack", PersonClips.BowAttack) { Cues = [Cue("launch", PersonClips.BowAttack, "release", "shot")], Projectile = new(new(.68f, .13f), new(2), Gravity: 5, FlightSeconds: .65f, Pointed: true) },
             ],
             Movement = CavemanMovement,
-            Colliders =
-            [
-                .. CavemanHurt,
-            ],
+            Colliders = PersonLegHurt(.9f, 1.05f),
         };
         return new("Cinder archer", character, new() { WalkSpeed = 1.4f, Range = 4.5f }) { Health = 7, EditorColor = new(240, 210, 110) };
     }
@@ -157,16 +130,10 @@ public static partial class Roster
             Roles = PersonRoles(PersonClips.PersonHeavyWalk, jump: false),
             Actions =
             [
-                new("attack", EnemyClips.HammerSlam) { Hits = [Hit("hammer-head", EnemyClips.HammerSlam, "strike", "recover", 0, new(5, "heavy"))], Cues = [Cue("heavy", EnemyClips.HammerSlam, "strike", "heavy")] },
+                new("attack", EnemyClips.HammerSlam) { Hits = [Hit("hammer-head", EnemyClips.HammerSlam, "strike", "recover", "hammer", new(5, "heavy"))], Cues = [Cue("heavy", EnemyClips.HammerSlam, "strike", "heavy")] },
             ],
             Movement = Rectangle2D.FromSize(.319f, 2.123f, new(0, 1.0615f)),
-            Colliders =
-            [
-                .. CharacterCollider.FromPart(hammer, PersonSkeleton.SwordHand),
-                CharacterCollider.OnJoint("body", ColliderUse.Hurt, Rectangle2D.FromSize(.541f, .9625f), PersonSkeleton.Hips, new(-.03139f, .34125f)),
-                CharacterCollider.OnJoint("head", ColliderUse.Hurt, Rectangle2D.FromSize(.6f, .6f), PersonSkeleton.Head),
-                CharacterCollider.OnJoint("legs", ColliderUse.Hurt, Rectangle2D.FromSize(.3824f, .881f), PersonSkeleton.LeftHip, new(.1212f, -.3705f)),
-            ],
+            Colliders = PersonLegHurt(.95f, 1.45f),
         };
         return new("Maul brute", character, new() { WalkSpeed = 1.1f, Range = 1.3f }) { Health = 22, KnockbackResistance = 3, EditorColor = new(240, 160, 100) };
     }
@@ -176,7 +143,7 @@ public static partial class Roster
 
     private static EnemyType CreateClubCaveman(GameResources resources)
     {
-        var skeleton = PersonSkeleton.Build(.9f, .95f, .95f, 1.05f);
+        var skeleton = PersonSkeleton.Build(.9f, .95f, 95f / 100f, 1.05f);
         var club = resources.Get<CharacterPart>("weapons/wooden-club");
         var character = new Combatant
         {
@@ -194,14 +161,10 @@ public static partial class Roster
             Roles = PersonRoles(PersonClips.PersonRun),
             Actions =
             [
-                new("attack", EnemyClips.ClubCavemanSlam) { Hits = [Hit("club-head", EnemyClips.ClubCavemanSlam, "strike", "recover", 0, new(3, "heavy"))], Cues = [Cue("club-lift", EnemyClips.ClubCavemanSlam, "windup", "club-windup"), Cue("heavy", EnemyClips.ClubCavemanSlam, "strike", "heavy")] },
+                new("attack", EnemyClips.ClubCavemanSlam) { Hits = [Hit("club-head", EnemyClips.ClubCavemanSlam, "strike", "recover", "wooden-club", new(3, "heavy"))], Cues = [Cue("club-lift", EnemyClips.ClubCavemanSlam, "windup", "club-windup"), Cue("heavy", EnemyClips.ClubCavemanSlam, "strike", "heavy")] },
             ],
             Movement = CavemanMovement,
-            Colliders =
-            [
-                .. CharacterCollider.FromPart(club, PersonSkeleton.SwordHand),
-                .. CavemanHurt,
-            ],
+            Colliders = PersonLegHurt(.9f, 1.05f),
         };
         return new("Club caveman", character, new() { WalkSpeed = 2.5f, Range = 1.15f, VerticalRange = .75f, Cooldown = .35f, RespectTerrain = true }) { Health = 9, EditorColor = new(215, 163, 72) };
     }
@@ -232,10 +195,7 @@ public static partial class Roster
                 new("attack", EnemyClips.RockThrowerThrow) { Cues = [Cue("bag-search", EnemyClips.RockThrowerThrow, "search", "rock-search"), Cue("launch", EnemyClips.RockThrowerThrow, "release", "rock-throw")], Projectile = new(new(.36f, .36f), new(2), Gravity: 15, FlightSeconds: .85f) { Part = resources.Get<CharacterPart>("weapons/throwing-rock") } },
             ],
             Movement = CavemanMovement,
-            Colliders =
-            [
-                .. CavemanHurt,
-            ],
+            Colliders = PersonLegHurt(.9f, 1.05f),
         };
         return new("Rock thrower", character, new() { WalkSpeed = 1.8f, Range = 7, VerticalRange = 3, Cooldown = .7f, RetreatRange = 2, RespectTerrain = true }) { Health = 6, EditorColor = new(83, 142, 137) };
     }
@@ -247,9 +207,6 @@ public static partial class Roster
     {
         var skeleton = PersonSkeleton.Build(.9f, .95f, .95f, 1.05f);
         var shell = resources.Get<CharacterPart>("shields/scavenged-shell");
-        var shellColliders = CharacterCollider.FromPart(shell, PersonSkeleton.LeftGrip);
-        var bashIndex = shellColliders.Index().Single(c => c.Item.Name == "shell-bash" && c.Item.Use == ColliderUse.Attack).Index;
-        var guardIndex = shellColliders.Index().Single(c => c.Item.Use == ColliderUse.Guard).Index;
         var character = new Combatant
         {
             Name = ShieldDefenderKey,
@@ -266,16 +223,12 @@ public static partial class Roster
             Roles = PersonRoles(EnemyClips.ShieldDefenderWalk, idle: EnemyClips.ShieldDefenderIdle),
             Actions =
             [
-                new("attack", EnemyClips.ShieldDefenderBash) { Hits = [Hit("shell-bash", EnemyClips.ShieldDefenderBash, "strike", "recover", bashIndex, new(2, "hit"))], Cues = [Cue("guard-open", EnemyClips.ShieldDefenderBash, "pullback", "shield-pullback"), Cue("bash", EnemyClips.ShieldDefenderBash, "strike", "shield-bash")] },
+                new("attack", EnemyClips.ShieldDefenderBash) { Hits = [Hit("shell-bash", EnemyClips.ShieldDefenderBash, "strike", "recover", "shell-bash", new(2, "hit"))], Cues = [Cue("guard-open", EnemyClips.ShieldDefenderBash, "pullback", "shield-pullback"), Cue("bash", EnemyClips.ShieldDefenderBash, "strike", "shield-bash")] },
             ],
             Movement = CavemanMovement,
-            Colliders =
-            [
-                .. shellColliders,
-                .. CavemanHurt,
-            ],
+            Colliders = PersonLegHurt(.9f, 1.05f),
         };
-        return new("Shell-shield defender", character, new() { WalkSpeed = .8f, Range = 1.1f, VerticalRange = .75f, Cooldown = .5f, RespectTerrain = true }) { Health = 8, KnockbackResistance = 1.5f, Guard = guardIndex, EditorColor = new(145, 162, 118) };
+        return new("Shell-shield defender", character, new() { WalkSpeed = .8f, Range = 1.1f, VerticalRange = .75f, Cooldown = .5f, RespectTerrain = true }) { Health = 8, KnockbackResistance = 1.5f, EditorColor = new(145, 162, 118) };
     }
 
     /// <summary>A soldier in plate who fights with the player's own sword: the same three swings, slowed so each can be read.</summary>
@@ -293,7 +246,7 @@ public static partial class Roster
             Worn =
             [
                 PersonFace.Wear(PersonSkeleton.HeadArt, 1, "angry"),
-                sword.Part!.Wear(PersonSkeleton.SwordHand, "sword"),
+                sword.Part!.Wear(PersonSkeleton.SwordHand, "weapon"),
                 resources.Get<CharacterPart>("armor/plate-cuirass").Wear(PersonSkeleton.BodyArt, "plate-cuirass"),
                 resources.Get<CharacterPart>("armor/plate-pauldron").Wear(PersonSkeleton.RightShoulderArt, "plate-pauldron"),
                 new("hair", PersonSkeleton.HeadArt, PersonWardrobe.WildHair(PersonSkeleton.HeadArt, PersonWardrobe.HairBrown)),
@@ -301,13 +254,9 @@ public static partial class Roster
                 resources.Get<CharacterPart>("gear/boot").Wear(PersonSkeleton.RightFootArt, "boot-right"),
             ],
             Roles = PersonRoles(PersonClips.PersonWalk, jump: false),
-            Actions = combo.Actions,
+            Actions = combo,
             Movement = Rectangle2D.FromSize(.55f, 1.705f, new(0, .8525f)),
-            Colliders =
-            [
-                .. combo.Colliders,
-                .. PersonHurt,
-            ],
+            Colliders = PersonLegHurt(),
         };
         return new("Swordsman", character, new() { WalkSpeed = 1.6f, Range = 1.5f, VerticalRange = .9f, Cooldown = 1.1f, Combo = 3, RespectTerrain = true })
         {
@@ -354,10 +303,7 @@ public static partial class Roster
                 new("attack", toss) { Mask = PersonSkeleton.UpperBody, BlendIn = .12f, BlendOut = .16f, Cues = [Cue("launch", toss, "release", "rock-throw")] },
             ],
             Movement = Rectangle2D.FromSize(.5f, 1.705f, new(0, .8525f)),
-            Colliders =
-            [
-                .. PersonHurt,
-            ],
+            Colliders = PersonLegHurt(),
         };
         return new("Winged javelin thrower", character, new() { Range = 6, Cooldown = 1.3f, Flight = new(HoverHeight: 2.4f, Speed: 3.4f, ReadyDistance: 2) })
         {
