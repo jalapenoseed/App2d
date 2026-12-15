@@ -13,11 +13,11 @@ public readonly record struct CapsuleFitWork2D(int DirectionsTested, long Radius
 /// <param name="End">Second spine endpoint. Equal endpoints describe a disk.</param>
 /// <param name="Radius">Radius rounded outward after storing both endpoints as floats.</param>
 /// <param name="LowerAreaEstimate">Numerical lower bound for the continuous minimum, in squared input units.</param>
-/// <param name="DirectionsTested">Direction evaluations, including width rejections and full solves at a winning angle.</param>
+/// <param name="DirectionsTested">Direction evaluations, including sector rejections and full solves at a winning angle.</param>
 public readonly record struct CapsuleFit2D(
     Vector2f Start, Vector2f End, float Radius, double LowerAreaEstimate, int DirectionsTested)
 {
-    private const double DefaultTolerance = 0.001;
+    private const double DefaultTolerance = 1e-7;
     private const int DefaultDirectionLimit = 25_001;
 
     /// <summary>Work across all orientations up to the handoff or the work limit.</summary>
@@ -47,6 +47,9 @@ public readonly record struct CapsuleFit2D(
     /// <summary>Estimated fractional area gap against the other sectors, including float rounding.</summary>
     public double OutsideGap => Gap(Area, OutsideLowerAreaEstimate);
 
+    /// <summary>Global gap of the continuous search before rounding. Zero for fits that needed no search.</summary>
+    public double SearchGap { get; private init; }
+
     /// <summary>Global gap. Both sector gaps must meet a tolerance for the stored fit to meet it globally.</summary>
     public double RelativeGap => Gap(Area, LowerAreaEstimate);
 
@@ -72,7 +75,7 @@ public readonly record struct CapsuleFit2D(
     /// The search uses the convex hull and checks the rounded result against every input point.
     /// </summary>
     /// <param name="points">One or more finite points. Duplicates are allowed.</param>
-    /// <param name="relativeTolerance">Global selection tolerance in (0, 1). The default is 0.1%.</param>
+    /// <param name="relativeTolerance">Global relative area target in (0, 1). The default is 1e-7.</param>
     /// <param name="maxDirections">Shared budget. A split costs two directions and a full reevaluation costs one.</param>
     /// <param name="refinementTolerance">Optional tighter area target in the chosen sector only.</param>
     /// <returns>The best fit found. Inspect <see cref="RelativeGap"/> when the tolerance matters.</returns>
@@ -109,9 +112,9 @@ public readonly record struct CapsuleFit2D(
     }
 
     // A float radius rounded up by one step can affect the quadratic area term
-    // twice as much. Allow for it without spending more than 1% of the target gap.
+    // twice as much. Leave room for rounding even at float-scale targets.
     private static double SearchTolerance(double tolerance) =>
-        tolerance - Math.Min(0.01 * tolerance, 2 * Realf.MachineEpsilon);
+        tolerance - Math.Min(0.75 * tolerance, 2 * Realf.MachineEpsilon);
 
     private static double Cost(double length, double radius) => radius * (2 * length + Math.PI * radius);
 
@@ -143,13 +146,15 @@ public readonly record struct CapsuleFit2D(
         private const double MinQ = 0.4;
         private const double MaxQ = 1;
 
-        private readonly record struct Sector(double From, double To)
+        private readonly record struct Sector(double From, double To,
+            double FromUpper, double ToUpper, double CenterUpper = double.PositiveInfinity)
         {
             public double Angle => (From + To) / 2;
             public double HalfWidth => (To - From) / 2;
             public bool Contains(double angle) => From <= angle && angle <= To;
         }
         private readonly record struct Direction(Vector2d Axis, double HalfSpan, double HeightTolerance);
+        private readonly record struct SectorBounds(double Lower, double MinRadius, double MaxLength);
         private readonly record struct Sample(double Q, double Lower, double Upper);
         private readonly record struct Tangent(double Area, double Slope);
 
@@ -158,6 +163,7 @@ public readonly record struct CapsuleFit2D(
         private readonly Vector2d _referenceAxis;
         private readonly double _separation;
         private readonly double _diskArea;
+        private readonly Vector2f[] _vertices;
         private readonly Vector2d[] _hull;
         private readonly Vector2d[] _projected;
         private PriorityQueue<Sector, double> _pending = new();
@@ -166,11 +172,14 @@ public readonly record struct CapsuleFit2D(
         private long _heights;
         private double _bestAngle;
         private double _midHeight;
+        private int _bottom;
+        private int _top;
         private double _bestArea;
         private double _bestRadius;
         private bool _nearDisk;
         private Vector2d _start;
         private Vector2d _end;
+        private CapsuleFit2D _stored;
 
         public Search(Vector2f[] hull)
         {
@@ -195,6 +204,7 @@ public readonly record struct CapsuleFit2D(
             var distance = pair.Length();
             _referenceAxis = pair / distance;
             _separation = distance / _scale;
+            _vertices = hull;
             _hull = new Vector2d[hull.Length];
             _projected = new Vector2d[hull.Length];
             // The box-centered disk is an inexpensive initial candidate for nearly round meshes.
@@ -208,6 +218,8 @@ public readonly record struct CapsuleFit2D(
             _bestArea = _diskArea;
             _bestRadius = Math.Sqrt(squaredRadius);
             _nearDisk = true;
+            var center = _origin.ToVector2f();
+            _stored = Enclose(_vertices, center, center, 0, 0);
         }
 
         public CapsuleFit2D Run(ReadOnlySpan<Vector2f> points, double selectionTolerance, double localTolerance, int maxDirections)
@@ -215,28 +227,28 @@ public readonly record struct CapsuleFit2D(
             // For separation d, d |sin(angle)| <= 2r and area >= pi d r / 2.
             _directions = 1;
             var halfSpan = Project(_referenceAxis);
-            var lower = FitDirection(_referenceAxis, halfSpan);
+            var center = FitDirection(_referenceAxis, halfSpan);
             var limit = Math.Asin(Math.Min(1, 4 * _bestArea / (Math.PI * _separation * _separation) + 1e-13));
-            AddSector(new(-limit, limit), halfSpan, lower);
+            AddSector(new(-limit, limit, _diskArea, _diskArea), Bounds(_referenceAxis, halfSpan, limit), center);
 
             Subdivide(selectionTolerance, maxDirections, selecting: true);
             var outside = KeepWinningSector();
             var canRefine = _bestArea <= (1 + selectionTolerance) * outside;
-            var initial = RoundedSpine();
             if (canRefine) RefineBestDirection(maxDirections);
 
             var selection = new CapsuleFitWork2D(_directions, _radii, _heights);
             var selectedAngle = _bestAngle;
-            var selected = RoundedSpine();
             if (canRefine) Subdivide(localTolerance, maxDirections, selecting: false);
-            var refined = RoundedSpine();
             if (_bestAngle != selectedAngle) RefineBestDirection(maxDirections);
 
             var inside = _pending.TryPeek(out _, out var least) ? Math.Min(_bestArea, least) : _bestArea;
             var areaScale = _scale * _scale;
-            var fit = StoreFit(points, Math.Min(inside, outside) * areaScale, [refined, selected, initial]);
+            var lower = Math.Min(inside, outside);
+            RoundSpine();
+            var fit = Enclose(points, _stored.Start, _stored.End, lower * areaScale, _directions);
             return fit with
             {
+                SearchGap = Gap(_bestArea, lower),
                 InsideLowerAreaEstimate = inside * areaScale,
                 OutsideLowerAreaEstimate = outside * areaScale,
                 SelectionWork = selection,
@@ -269,8 +281,8 @@ public readonly record struct CapsuleFit2D(
                     _pending.Enqueue(next, bound);
                     break;
                 }
-                Visit(new(next.From, next.Angle), bound, tolerance);
-                Visit(new(next.Angle, next.To), bound, tolerance);
+                Visit(new(next.From, next.Angle, next.FromUpper, next.CenterUpper), bound, tolerance);
+                Visit(new(next.Angle, next.To, next.CenterUpper, next.ToUpper), bound, tolerance);
                 _directions += 2;
             }
         }
@@ -290,35 +302,83 @@ public readonly record struct CapsuleFit2D(
             return outside;
         }
 
-        private Segment<Vector2f, float> RoundedSpine() => new(Restore(_start), Restore(_end));
-
-        private CapsuleFit2D StoreFit(ReadOnlySpan<Vector2f> points, double lowerArea,
-            ReadOnlySpan<Segment<Vector2f, float>> earlier)
+        private void ConsiderRounded(Vector2f start, Vector2f end)
         {
-            // A better continuous solution can round to a larger capsule. Compare
-            // the distinct spines from before and after the full solves.
-            var last = RoundedSpine();
-            var fit = Enclose(points, last.Start, last.End, lowerArea, _directions);
-            foreach (var spine in earlier)
-            {
-                if (spine == last) continue;
-                last = spine;
-                var candidate = Enclose(points, spine.Start, spine.End, lowerArea, _directions);
-                if (candidate.Area < fit.Area) fit = candidate;
-            }
-            // Float rounding can erase a short spine's entire radius saving.
-            if (fit.Area > _diskArea * _scale * _scale)
-            {
-                var center = _origin.ToVector2f();
-                var disk = Enclose(points, center, center, fit.LowerAreaEstimate, _directions);
-                if (disk.Area <= fit.Area && float.IsFinite(disk.Radius)) return disk;
-            }
-            if (float.IsFinite(fit.Radius)) return fit;
+            // Improving the continuous solution can make the stored one worse.
+            // Compare on the hull here, then check every input once at the end.
+            var candidate = Enclose(_vertices, start, end, 0, 0);
+            if (candidate.Area < _stored.Area) _stored = candidate;
+        }
 
-            // At the limits of float range the optimal radius itself can overflow.
-            // An axis-aligned spine spanning the box still has a representable radius.
-            var bounds = Rect2f.FromPoints(points);
-            return Enclose(points, bounds.CenterLeft, bounds.CenterRight, fit.LowerAreaEstimate, _directions);
+        private void RoundSpine()
+        {
+            if (!float.IsFinite(_stored.Radius))
+            {
+                // At the limits of float range the optimal radius itself can overflow.
+                var bounds = Rect2f.FromPoints(_vertices);
+                _stored = Enclose(_vertices, bounds.CenterLeft, bounds.CenterRight, 0, 0);
+                return;
+            }
+
+            // Outward rounding can buy a shorter spine. Conversely a slightly
+            // longer spine may let us use the next smaller representable radius.
+            var axis = _referenceAxis.Rotate(_bestAngle);
+            var halfSpan = Project(axis);
+            var height = axis.Cross((_start + _end) / 2);
+            var radius = MathF.BitIncrement((float)(_bestRadius * _scale));
+            if (!float.IsFinite(radius)) radius = float.MaxValue;
+            // Try both rounding directions per coordinate only when conversion
+            // has already cost at least half a float epsilon in relative area.
+            var tryNeighbors = _stored.Area > _bestArea * _scale * _scale * (1 + Realf.MachineEpsilon / 2d);
+            for (var i = 0; i < 3; i++, radius = MathF.BitDecrement(radius))
+            {
+                var r = radius / _scale;
+                if (r < halfSpan) break;
+                var h = Math.Clamp(height, _midHeight - (r - halfSpan), _midHeight + (r - halfSpan));
+                var left = double.PositiveInfinity;
+                var right = double.NegativeInfinity;
+                foreach (var p in _projected)
+                {
+                    var reach = HalfChord(r, h - p.Y);
+                    left = Math.Min(left, p.X + reach);
+                    right = Math.Max(right, p.X - reach);
+                }
+                if (right < left) left = right = (left + right) / 2;
+                var start = axis * left + axis.PerpCcw * h;
+                var end = axis * right + axis.PerpCcw * h;
+                if (tryNeighbors) TryRoundings(start, end);
+                else ConsiderRounded(Restore(start), Restore(end));
+            }
+        }
+
+        private void TryRoundings(Vector2d start, Vector2d end)
+        {
+            Span<Vector2f> first = stackalloc Vector2f[4];
+            Span<Vector2f> last = stackalloc Vector2f[4];
+            var startCount = Neighbors(start, first);
+            var endCount = Neighbors(end, last);
+            foreach (var a in first[..startCount])
+            {
+                foreach (var b in last[..endCount]) ConsiderRounded(a, b);
+            }
+
+            int Neighbors(Vector2d point, Span<Vector2f> results)
+            {
+                var nearest = Restore(point);
+                var exact = _origin + point * _scale;
+                var x = Other(nearest.X, exact.X);
+                var y = Other(nearest.Y, exact.Y);
+                results[0] = nearest;
+                var count = 1;
+                if (x != nearest.X) results[count++] = new(x, nearest.Y);
+                if (y != nearest.Y) results[count++] = new(nearest.X, y);
+                if (x != nearest.X && y != nearest.Y) results[count++] = new(x, y);
+                return count;
+            }
+
+            static float Other(float rounded, double exact) =>
+                rounded < exact && rounded < float.MaxValue ? MathF.BitIncrement(rounded) :
+                rounded > exact && rounded > -float.MaxValue ? MathF.BitDecrement(rounded) : rounded;
         }
 
         private Vector2f Restore(Vector2d point)
@@ -331,40 +391,121 @@ public readonly record struct CapsuleFit2D(
         {
             var axis = _referenceAxis.Rotate(sector.Angle);
             var halfSpan = Project(axis);
-            if (MinimumCost(halfSpan, sector.HalfWidth) >= _bestArea) return;
+            var bounds = Bounds(axis, halfSpan, sector.HalfWidth);
+            if (bounds.Lower - BoundPadding >= _bestArea / (1 + tolerance))
+            {
+                // Keep the bound for reporting and possible tighter local refinement.
+                AddSector(sector, bounds, (0, _diskArea), parentLower);
+                return;
+            }
             var previousArea = _bestArea;
-            var lower = FitDirection(axis, halfSpan, tolerance, RotationLoss(halfSpan, sector.HalfWidth));
+            var center = FitDirection(axis, halfSpan, tolerance, RotationLoss(bounds, sector.HalfWidth));
             if (_bestArea < previousArea) _bestAngle = sector.Angle;
-            AddSector(sector, halfSpan, lower, parentLower);
+            AddSector(sector, bounds, center, parentLower);
         }
 
-        private double MinimumCost(double halfSpan, double halfWidth)
+        private SectorBounds Bounds(Vector2d axis, double halfSpan, double halfWidth)
         {
-            var radius = Math.Max(0, halfSpan - halfWidth / 2);
-            return Cost(Math.Max(0, _separation - 2 * radius), radius);
+            var minRadius = Math.Max(0, halfSpan - halfWidth / 2);
+            var lower = Cost(Math.Max(0, _separation - 2 * minRadius), minRadius);
+            var upper = _bestArea + BoundPadding;
+            var maxLength = LengthLimit(minRadius, upper);
+            if (minRadius == 0 || lower >= upper) return new(lower, minRadius, maxLength);
+            var diskArea = Math.Min(_diskArea, Cost(0, _bestRadius + _start.Distance(_end) / 2)) + BoundPadding;
+
+            // The two transverse extremes usually give the strongest pair near a disk.
+            // On an odd polygon a neighbor can complete a supporting triangle instead.
+            var a = _projected[_bottom];
+            var b = _projected[_top];
+            var delta = b - a;
+            var distance = delta.Length();
+            Constrain(distance / 2, Math.Abs(delta.X) / (2 * distance));
+
+            var midpoint = (_start + _end) / 2;
+            var origin = new Vector2d(axis.Dot(midpoint), axis.Cross(midpoint));
+            var p = a - origin;
+            var q = b - origin;
+            var count = _projected.Length;
+            Triangle(_bottom == 0 ? count - 1 : _bottom - 1);
+            Triangle(_bottom == count - 1 ? 0 : _bottom + 1);
+            Triangle(_top == 0 ? count - 1 : _top - 1);
+            Triangle(_top == count - 1 ? 0 : _top + 1);
+            return new(lower, minRadius, maxLength);
+
+            void Triangle(int index)
+            {
+                if (index == _bottom || index == _top) return;
+                var v = _projected[index] - origin;
+                // Weighted support normals summing to zero eliminate the unknown
+                // spine center. With three such normals, half the sum of absolute
+                // projections equals the largest absolute projection.
+                var x = p * q.Cross(v);
+                var y = q * v.Cross(p);
+                var z = -(x + y);
+                var sum = x.Length() + y.Length() + z.Length();
+                if (sum == 0) return;
+                var need = Math.Abs(x.Dot(p - v) + y.Dot(q - v)) / sum;
+                var projection = Math.Max(Math.Abs(x.X), Math.Max(Math.Abs(y.X), Math.Abs(z.X))) / sum;
+                Constrain(need, projection);
+            }
+
+            void Constrain(double need, double projection)
+            {
+                if (need <= minRadius || maxLength == 0) return;
+                // r + alpha * L >= need throughout the sector. Area is concave on
+                // this line and increasing after the minimum radius is reached.
+                var alpha = Math.Min(0.5, projection + halfWidth / 2);
+                // If the peak of that parabola costs more than a feasible disk,
+                // convexity in reciprocal radius excludes every smaller radius.
+                var denominator = 2 - Math.PI * alpha;
+                if (alpha < 1 / Math.PI && need * need > alpha * denominator * diskArea)
+                {
+                    maxLength = Math.Min(maxLength, LengthLimit(need / denominator, upper));
+                }
+                var end = Math.Min(maxLength, (need - minRadius) / alpha);
+                var disk = Cost(0, need);
+                var last = Cost(end, need - alpha * end);
+                lower = Math.Max(lower, Math.Min(disk, last));
+                if (last > upper && end == maxLength && disk < upper)
+                {
+                    // The chord is a lower bound too. Even a near-disk optimum
+                    // can only afford a short spine before that chord exceeds U.
+                    maxLength *= (upper - disk) / (last - disk);
+                }
+            }
         }
 
-        private double RotationLoss(double halfSpan, double halfWidth)
+        private static double LengthLimit(double radius, double area) => radius == 0 ? 1 :
+            Math.Clamp((area - Math.PI * radius * radius) / (2 * radius), 0, 1);
+
+        private double RotationLoss(SectorBounds bounds, double halfWidth)
         {
             // A competitive spine rotated to the sector center can be made feasible by
             // inflating its radius by at most half its length times the angle change.
-            var minRadius = Math.Max(0, halfSpan - halfWidth / 2);
-            var maxLength = minRadius == 0 ? 1 :
-                Math.Clamp((_bestArea - Math.PI * minRadius * minRadius) / (2 * minRadius), 0, 1);
+            var maxLength = Math.Min(bounds.MaxLength, LengthLimit(bounds.MinRadius, _bestArea + BoundPadding));
             var extra = maxLength * halfWidth / 2;
             return Cost(Math.Sqrt(maxLength * maxLength + Math.PI * _bestArea), extra);
         }
 
-        private void AddSector(Sector sector, double halfSpan, double centerLower, double parentLower = 0)
+        private void AddSector(Sector sector, SectorBounds bounds, (double Lower, double Upper) center, double parentLower = 0)
         {
             // A better incumbent at the center may have tightened the rotation bound.
-            var loss = RotationLoss(halfSpan, sector.HalfWidth);
-            var lower = Math.Max(MinimumCost(halfSpan, sector.HalfWidth), centerLower - loss);
+            var loss = RotationLoss(bounds, sector.HalfWidth);
+            var lower = Math.Max(bounds.Lower, center.Lower - loss);
+            if (bounds.MinRadius > 0)
+            {
+                // The optimal direction area plus C * angle² / 2 is convex (see README).
+                // Extrapolate each endpoint through the center to bound the opposite half.
+                var curvature = 14 + 1 / bounds.MinRadius;
+                var worstEnd = Math.Max(sector.FromUpper, sector.ToUpper);
+                var drop = worstEnd - center.Lower + curvature * sector.HalfWidth * sector.HalfWidth;
+                lower = Math.Max(lower, center.Lower - Math.Max(0, drop));
+            }
             // A child's bound can never need to be weaker than the parent's.
             lower = Math.Max(parentLower, lower - BoundPadding);
             if (lower < _bestArea)
             {
-                _pending.Enqueue(sector, lower);
+                _pending.Enqueue(sector with { CenterUpper = Math.Min(center.Upper, _diskArea) }, lower);
             }
         }
 
@@ -377,8 +518,8 @@ public readonly record struct CapsuleFit2D(
                 var p = _hull[i];
                 var y = axis.Cross(p);
                 _projected[i] = new(p.Dot(axis), y);
-                min = Math.Min(min, y);
-                max = Math.Max(max, y);
+                if (y < min) (min, _bottom) = (y, i);
+                if (y > max) (max, _top) = (y, i);
             }
             _midHeight = (min + max) / 2;
             return (max - min) / 2;
@@ -386,7 +527,8 @@ public readonly record struct CapsuleFit2D(
 
         // Area minimized over height is convex in q = halfSpan / radius.
         // A zero phase tolerance requests a full solve at the reference or winning angle.
-        private double FitDirection(Vector2d axis, double halfSpan, double phaseTolerance = 0, double rotationLoss = 0)
+        private (double Lower, double Upper) FitDirection(Vector2d axis, double halfSpan,
+            double phaseTolerance = 0, double rotationLoss = 0)
         {
             // Spend less effort when the angular uncertainty dominates. These tolerances
             // only control the work here. The queue always uses the computed lower bound.
@@ -404,9 +546,10 @@ public readonly record struct CapsuleFit2D(
             {
                 var probeTolerance = _nearDisk ? Math.Max(radiusTolerance, Math.Min(0.01, 0.1 * relativeLoss)) : radiusTolerance;
                 (lower, upper) = ProbeRadius(direction, probeTolerance);
-                if (Resolved(probeTolerance)) return lower;
+                if (Resolved(probeTolerance)) return (lower, upper);
             }
 
+            // 1 / phi = phi - 1. Each contraction reuses one interior sample.
             const double ratio = 0.61803398874989485;
             var low = FitRadius(direction, MinQ);
             var high = FitRadius(direction, MaxQ);
@@ -420,7 +563,7 @@ public readonly record struct CapsuleFit2D(
                 // intervals still count toward the lower bound for this direction.
                 var bound = Math.Min(discarded, BracketLower(low, x, y, high));
                 lower = Math.Max(lower, bound - BoundPadding);
-                if (step == 40 || Resolved(radiusTolerance)) return lower;
+                if (step == 40 || Resolved(radiusTolerance)) return (lower, upper);
 
                 if (x.Upper <= y.Upper)
                 {
@@ -487,6 +630,7 @@ public readonly record struct CapsuleFit2D(
         private Sample FitRadius(in Direction direction, double q)
         {
             _radii++;
+            var previousArea = _bestArea;
             var halfSpan = direction.HalfSpan;
             var radius = halfSpan / q;
             var extent = Math.Min(halfSpan, radius - halfSpan);
@@ -572,6 +716,7 @@ public readonly record struct CapsuleFit2D(
                 lower = Math.Max(lower, support - 1e-14 * upper);
                 if (upper <= lower * (1 + direction.HeightTolerance)) break;
             }
+            if (_bestArea < previousArea) ConsiderRounded(Restore(_start), Restore(_end));
             return new(q, Math.Min(lower, upper), upper);
         }
 

@@ -34,7 +34,7 @@ internal sealed class PreparedSurface2D
 
     public static PreparedSurface2D For(Shape2D shape, ImmutableArray<RenderEffect2D> effects, int roundSegments = 48)
     {
-        var byEffects = Cache.GetValue(shape, static _ => new());
+        var byEffects = Cache.GetValue(shape, static _ => []);
         var byDetail = byEffects.GetValue(ImmutableCollectionsMarshal.AsArray(effects) ?? [], static _ => []);
         lock (byDetail)
         {

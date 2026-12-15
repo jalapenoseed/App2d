@@ -59,8 +59,7 @@ public sealed class ResourceCatalog2D(string root) : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             var (key, kind) = KeyFor(typeof(T), name);
-            Slot? slot = null;
-            slot = new Slot(typeof(T), source, false,
+            Slot? slot = new Slot(typeof(T), source, false,
                 () => Validate(create() ?? throw new InvalidOperationException($"Resource '{key}' loader returned null."), kind.Validate),
                 () => _resources.Load<T>(key));
             _resources.Register<T>(key, () => (T)slot!.Value!, source);

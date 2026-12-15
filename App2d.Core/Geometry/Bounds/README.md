@@ -25,12 +25,13 @@ The input can be a `ReadOnlySpan<Vector2f>` or an `IEnumerable<Vector2f>`. Order
 Choose the floor in local units. The example value is a radius, so it implies a minimum full width of 0.02. Conversion leaves the fit and its area unchanged. The minimum applies **after** optimization, so widening can give a different area from solving a radius-constrained optimization.
 
 ~~~csharp
-var fit = CapsuleFit2D.MinimumArea(points, relativeTolerance: 0.001, maxDirections: 25_001);
+var fit = CapsuleFit2D.MinimumArea(points, relativeTolerance: 1e-7, maxDirections: 25_001);
+bool meetsTarget = fit.RelativeGap <= 1e-7;
 ~~~
 
-These defaults target a 0.1% relative area gap over all orientations. Both phases share `maxDirections`. The reference direction costs one evaluation, a split costs two, and repeating a full solve at a winning angle costs one. If the budget runs out, the solver still returns a containing fit and reports the remaining gaps.
+The default target is a relative area gap of $10^{-7}$ over **all** orientations. Both phases share `maxDirections`. The reference direction costs one evaluation, a split costs two, and repeating a full solve at a winning angle costs one. If the budget runs out, the solver still returns a containing fit and reports the remaining gaps.
 
-For extra precision near one promising direction, set a tighter `refinementTolerance`.
+To spend less work on competing directions, choose a looser global target and a tighter `refinementTolerance`.
 
 ~~~csharp
 var fit = CapsuleFit2D.MinimumArea(points, relativeTolerance: 1e-3, refinementTolerance: 1e-7);
@@ -38,11 +39,15 @@ bool meetsLocalTarget = fit.InsideGap <= 1e-7;
 bool meetsGlobalTarget = fit.RelativeGap <= 1e-3;
 ~~~
 
-The example allows other sectors to remain competitive at the finer scale. To target $10^{-7}$ globally, set `relativeTolerance` to `1e-7` and allow enough directions. Omitting `refinementTolerance` uses the global target in both phases. A looser local setting cannot weaken the global target.
+The example allows other sectors to remain competitive at the finer scale. Omitting `refinementTolerance` uses the global target in both phases. A looser local setting cannot weaken the global target.
 
-`Area` measures the stored spine and radius in double precision before any optional widening. `LowerAreaEstimate` estimates a lower bound on the continuous optimum. A target of $10^{-7}$ concerns relative area. It cannot guarantee correctly rounded float endpoints. The solver reserves up to 1% of each tolerance for radius rounding, capped at twice the gap between 1 and the next float. Endpoint rounding can still increase the gap, especially far from the origin. Check `RelativeGap` on the returned fit. These are numerical estimates with ordinary doubles and finite iteration limits.
+`Area` measures the stored spine and radius in double precision before any optional widening. `LowerAreaEstimate` estimates a lower bound on the continuous optimum. `SearchGap` measures the global gap before float conversion. **Check `RelativeGap` for the capsule you actually get.** Both are numerical estimates with ordinary doubles and finite iteration limits.
 
-**Containment is checked independently of the search tolerance.** After storing the endpoints as floats, the fitter recomputes the maximum squared distance of every original point using the same operation as `Capsule2.ContainsPoint`. If necessary, it rounds the radius up by one float increment. If refinement changes the spine, the fitter compares the rounded candidates from both phases and keeps the smaller enclosure.
+The solver reserves 75% of each tolerance for rounding, capped at twice the gap between 1 and the next float. At the default it aims for $2.5\times10^{-8}$ during search. A single outward radius step on a disk can still raise its area by nearly $2.4\times10^{-7}$. Endpoint rounding can matter even more for thin shapes far from the origin. A small area gap does not imply a unique orientation or correctly rounded endpoint coordinates.
+
+**Containment is checked independently of the search tolerance.** Whenever a radius solve improves the continuous fit, the fitter compares its rounded spine with the best stored enclosure on the hull. At the winning angle it also recomputes the endpoint intervals at the nearest float radius and its two neighbors. A slightly longer spine can save a radius step, or a larger radius can buy a shorter spine.
+
+If storage increased area by more than half a float epsilon, each of those three trials checks both adjacent floats for each endpoint coordinate, up to 16 combinations. Finally the fitter recomputes the maximum squared distance of every original point using the same operation as `Capsule2.ContainsPoint` and rounds the radius outward if necessary.
 
 ## Geometry of the fit
 
@@ -166,11 +171,76 @@ $$
 2e\sqrt{M^2+\pi U}+\pi e^2.
 $$
 
-Subtracting this from the center direction's lower estimate gives a second sector bound. Each child also inherits its parent's lower bound. The largest of these bounds determines the sector's priority. A sector that cannot improve the incumbent can be discarded.
+Subtracting this from the center direction's lower estimate gives the rotation bound. Each child also inherits its parent's lower bound. The largest of these and the two bounds below determines the sector's priority.
+
+#### Use supporting points near a disk
+
+The rotation penalty is proportional to $\delta$ even when the optimum has zero spine length, because $M$ can be much larger than the winning spine. To bound a whole sector directly, let $c$ be the spine midpoint and $u$ its unit direction. For any vector $g$ and enclosed point $p$, projection onto $g$ gives
+
+$$
+g\cdot(p-c)\le r\|g\|+\tfrac12 L |g\cdot u|.
+$$
+
+Choose normals $g_i$ summing to zero and normalize them so $\sum_i\|g_i\|=1$. Adding the inequalities eliminates $c$. Reversing every normal if needed and allowing $u$ to rotate by $\delta$ gives
+
+$$
+r+\alpha L\ge N,\qquad
+N=\left|\sum_i g_i\cdot p_i\right|,\qquad
+\alpha=\min\left(\tfrac12,\tfrac12\sum_i|g_i\cdot u_c|+\tfrac12\delta\right).
+$$
+
+The projection scan already identifies the bottom and top vertices. Opposite normals along their difference give $N$ equal to half their distance. On odd polygons there may be no diameter pair. Try each adjacent hull vertex as a third point. For offsets $p,q,v$ from the incumbent midpoint, take $p(q\times v)$, $q(v\times p)$ and the negative of their sum, then normalize. For three projections summing to zero, half their absolute sum equals the largest absolute projection. Any choice of origin or subset gives a valid bound. These choices cost at most five constraints per sector.
+
+On the line $r=N-\alpha L$, the area is concave in $L$. Once $r$ reaches $r_0$, area increases with length. For $N>r_0$ it therefore suffices to check $L=0$ and $L=\min(M,(N-r_0)/\alpha)$. If the second cost exceeds $U$ at $M$, the chord between the costs also bounds area below. Its intersection with $U$ tightens $M$ for the rotation penalty.
+
+One more restriction helps on rings with missing arcs. For $0<\alpha<1/\pi$, the same line gives
+
+$$
+F\ge \pi r^2+2r(N-r)/\alpha,\qquad
+r_{\rm peak}=\frac{N}{2-\pi\alpha},\qquad
+F_{\rm peak}=\frac{N^2}{\alpha(2-\pi\alpha)}.
+$$
+
+If the peak exceeds a feasible disk's area, no minimizing radius can be smaller than $r_{\rm peak}$. The disk radius is at least $N$, and the optimal area at fixed direction is convex in $1/r$ by step 3. Going past the peak toward smaller radii can only increase the area. If the peak radius is infeasible because of the transverse span, smaller radii are already excluded. This improves the length limit even when the simple width estimate is loose.
+
+#### Bound dips between sampled orientations
+
+Let $f(\theta)$ be the optimal area at a fixed direction. For $r_0>0$ in normalized coordinates, $f(\theta)+C\theta^2/2$ is convex on the sector for $C=14+1/r_0$. Use a center lower estimate $B$ and endpoint upper estimates $U_-,U_+$ carried down from earlier solves. A feasible disk supplies any missing upper estimate. Extrapolate the left endpoint through the center to bound the right half, and conversely. After subtracting the quadratic the extrapolations are concave, so checking the center and endpoints suffices. The resulting lower estimate is
+
+$$
+\min\{B,\ 2B-\max(U_-,U_+)-C\delta^2\}.
+$$
+
+This costs no additional direction solves. Near a smooth stationary direction the error from the angular spacing is quadratic. The estimate also applies when the touching vertices change.
+
+**Derivation of the curvature bound.** Write $v=q u$, $q=1/r$, $z_i=v\times p_i-b$, so the feasible domain $|z_i|\le1$ is convex in $(v,b)$. On a straight path in these variables set $\lambda=q'/q$ and $\omega=\theta'$. Then $\theta''=-2\lambda\omega$. For an active pair let $P=u\times(p_i-p_j)$. Differentiating the branch $H$ from step 3 with $qD_{ij}=v\cdot(p_i-p_j)$ gives
+
+$$
+H''=2r^2\sum_{k=i,j}\frac{(z_k'-2\lambda z_k w_k^2)^2}{w_k^3}
+    +r^2 K\lambda^2-8rP\lambda\omega-2H\omega^2.
+$$
+
+Here $K$ is the bracket in step 3. Keeping $qD_{ij}=w_i+w_j+L/r$ in that estimate gives $K>1.4+4L/r$. The disk branch obeys the same lower estimate with $L=P=0$ and no squared terms.
+
+If convexity failed, some quadratic $\psi$ with $\psi''=-C$ would give $f-\psi$ a strict excess over its endpoint values at an interior maximum. At that point $|\psi'|\le L(L+\pi r)$ by rotating the optimal spine through an infinitesimal angle in either direction. The same bound applies from nearby minimizers by continuity. Indeed the fixed-angle minimizer in $(q,b)$ is unique by step 3's strict curvature in $q$ and strict convexity of the positive length in $b$. For a disk, two distinct centers would allow a smaller disk at their midpoint. Local compactness and uniqueness then give continuity.
+
+At the minimizing $(v,b)$, completing the square in $\lambda$ makes $H-\psi(\theta)$ locally convex, strictly so along paths changing angle, provided
+
+$$
+C>2H+\frac{(4P-\psi'/r)^2}{K}.
+$$
+
+Use $|P|\le2r$ and weighted Cauchy–Schwarz with weights $1.4$ and $4L/r$ to bound the right side by
+
+$$
+2H+\frac{64r^2}{1.4}+\frac{L(L+\pi r)^2}{4r}<14+\frac1{r_0}.
+$$
+
+The box disk gives $H\le\pi/4$ and $r\le1/2$, while $L\le1$ and $(L+\pi r)^2=L^2+\pi H$. The strict inequality persists locally for every active branch, with continuity to zero half-chords as in step 3. The maximum of these branches inherits convexity. Join nearby minimizers on opposite sides by a straight segment in $(v,b)$. At the interior angle of the supposed maximum this gives a strictly smaller feasible value of $H-\psi$, a contradiction.
 
 #### Stop inner work early
 
-Let $D$ be the rotation penalty above, $L_c,H_c$ the current area bounds at the center angle and $\varepsilon$ the active phase tolerance. The radius search can stop as soon as either condition holds.
+If the width or supporting points already clear the phase target, skip the center solve and retain the bound for possible refinement. Otherwise let $D$ be the rotation penalty above, $L_c,H_c$ the current area bounds at the center angle and $\varepsilon$ the active phase tolerance. The radius search can stop as soon as either condition holds.
 
 $$
 L_c-D\ge\frac{U}{1+\varepsilon}
@@ -207,15 +277,15 @@ A zero-area fit has zero gap. A positive area with no positive lower bound has i
 
 For $N$ input points and $h$ hull vertices, [the convex hull](../Primitives/Operations/PolygonGeometry2D.cs) costs $O(N\log N)$ in the worst case. Each interval scan costs $O(h)$. The work depends on the number of sampled directions and the convergence of the inner searches. For $K$ directions, at most $R$ radius trials per direction and $T$ height trials per radius, the total is $O(N\log N+KRTh+K\log K)$, including the priority queue. A successful probe takes three radius trials. A failed probe can add three trials to the full 44, giving $R\le47$ and $T\le48$. Final containment takes $O(N)$.
 
-`SelectionWork` and `RefinementWork` report separate counts. The same properties directly on the fit give their totals.
+`SelectionWork` and `RefinementWork` report separate counts. The same properties directly on the fit give their totals. The counters exclude float conversion and containment checks.
 
 | Counter | One evaluation |
 | --- | --- |
-| `DirectionsTested` | An angle evaluation, including a width rejection or a full reevaluation |
-| `RadiusEvaluations` | A trial radius at a direction that survived the width check |
+| `DirectionsTested` | An angle evaluation, including a sector rejection or a full reevaluation |
+| `RadiusEvaluations` | A trial radius at a direction that survived the sector checks |
 | `HeightEvaluations` | A full hull scan at one trial spine height, excluding final containment checks |
 
-Run the [benchmark](../../../tools/CapsuleFitProbe/Program.cs) from the repository root. It compares six shapes at four tolerance settings with a raised budget of 200,001 directions. Each CSV row gives counts for one fit, gaps after float conversion and the median time of three runs after warmup.
+Run the [benchmark](../../../tools/CapsuleFitProbe/Program.cs) from the repository root. It compares ten shapes at five tolerance settings with the default budget of 25,001 directions. Each CSV row gives counts for one fit, gaps before and after float conversion and the median time of three runs after warmup.
 
 ~~~sh
 dotnet run -c Release --project tools/CapsuleFitProbe/CapsuleFitProbe.csproj

@@ -24,7 +24,6 @@ public readonly record struct PartCollider(string Name, CollisionMask Collision,
 {
     public static PartCollider FromPiece(string name, CollisionMask collision, string piece, Vector2f offset = default) =>
         new(name, collision, Offset: offset, Piece: piece);
-    public static PartCollider ImplicitBounds(string name, CollisionMask collision, Vector2f offset = default) => new(name, collision, null, offset);
 
     public void Validate()
     {

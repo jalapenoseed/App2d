@@ -42,7 +42,13 @@ public sealed class CapsuleFit2DTests
         AssertEncloses(fit, triangle);
         Assert.NotEqual(fit.Start, fit.End);
         Assert.InRange(fit.Area, 3.13644, 3.13648);
-        Assert.InRange(fit.RelativeGap, 0, .001);
+        // A horizontal spine centered vertically can cover all three with this radius.
+        const double r = .967;
+        var y = (double)triangle[1].Y;
+        var length = 1.5 - r - Math.Sqrt(r * r - y * y);
+        Assert.True(fit.LowerAreaEstimate <= r * (2 * length + Math.PI * r));
+        Assert.InRange(fit.RelativeGap, 0, 1e-7);
+        Assert.True(fit.DirectionsTested < 5_000);
         // This asymmetric height problem used to take roughly 30 scans per radius.
         Assert.True(fit.HeightEvaluations < 16 * fit.RadiusEvaluations);
     }
@@ -59,13 +65,73 @@ public sealed class CapsuleFit2DTests
         AssertEncloses(full, hexagon);
         Assert.Equal(full.Start, full.End);
         Assert.Equal(Math.PI, full.Area, 6);
-        // Almost all directions can reuse the disk radius in a three-sample probe.
+        Assert.InRange(full.RelativeGap, 0, 1e-7);
+        Assert.True(full.DirectionsTested <= 64);
         Assert.True(full.RadiusEvaluations <= 44 + 5L * (full.DirectionsTested - 1));
 
         var five = CapsuleFit2D.MinimumArea(hexagon.AsSpan(1), relativeTolerance: .0001);
         AssertEncloses(five, hexagon.AsSpan(1));
         Assert.True(five.Area < 3.14);
         Assert.False(five.ToCapsule().ContainsPoint(hexagon[0]));
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(12)]
+    [InlineData(64)]
+    [InlineData(720)]
+    public void RotatedRegularPolygonsReachFloatPrecisionInFewDirections(int sides)
+    {
+        var points = Ring(sides);
+        var fit = CapsuleFit2D.MinimumArea(points);
+        AssertEncloses(fit, points);
+        Assert.True(fit.DirectionsTested <= 128);
+        // The inputs themselves are rounded. Use the actual origin-centered disk
+        // as a feasible upper bound, and allow an outward float step on the radius.
+        var diskArea = Math.PI * points.Max(p => p.ToVector2d().LengthSquared());
+        Assert.True(fit.LowerAreaEstimate <= diskArea);
+        Assert.InRange(fit.SearchGap, 0, 1e-7);
+        Assert.InRange(fit.RelativeGap, 0, 3e-7);
+        Assert.InRange(fit.Area, Math.PI - 1e-6, Math.PI + 1e-6);
+    }
+
+    [Fact]
+    public void AGapInTheRingCanStillLeaveADiskOptimum()
+    {
+        var points = Ring(14)[3..];
+        var fit = CapsuleFit2D.MinimumArea(points);
+        AssertEncloses(fit, points);
+        Assert.True(fit.DirectionsTested < 256);
+        Assert.InRange(fit.SearchGap, 0, 1e-7);
+        Assert.InRange(fit.RelativeGap, 0, 3e-7);
+        Assert.InRange(fit.Area, Math.PI - 1e-6, Math.PI + 1e-6);
+    }
+
+    [Fact]
+    public void NearlyCircularEllipseKeepsItsShortWinningSpine()
+    {
+        var points = Ring(64, 1.001);
+        var fit = CapsuleFit2D.MinimumArea(points);
+        AssertEncloses(fit, points);
+        Assert.Equal(fit, CapsuleFit2D.MinimumArea(points.AsEnumerable(), relativeTolerance: 1e-7));
+        Assert.InRange(fit.Start.ToVector2d().Distance(fit.End.ToVector2d()), .002, .0022);
+        Assert.True(fit.Area < Math.PI * 1.001 * 1.001);
+        Assert.InRange(fit.SearchGap, 0, 1e-7);
+        Assert.InRange(fit.RelativeGap, 0, 3e-7);
+        Assert.True(fit.DirectionsTested < 1_000);
+    }
+
+    private static Vector2f[] Ring(int sides, double stretch = 1)
+    {
+        const double angle = .107;
+        var (sin, cos) = Math.SinCos(angle);
+        return Enumerable.Range(0, sides).Select(i =>
+        {
+            var (y, x) = Math.SinCos(i * Math.Tau / sides);
+            return new Vector2f((float)(stretch * x * cos - y * sin), (float)(stretch * x * sin + y * cos));
+        }).ToArray();
     }
 
     [Fact]
@@ -79,6 +145,7 @@ public sealed class CapsuleFit2DTests
         Assert.Equal(1, coarse.DirectionsTested);
         Assert.Equal(44, coarse.RadiusEvaluations);
         Assert.Equal(default, coarse.RefinementWork);
+        Assert.True(coarse.SearchGap > .001);
         Assert.True(coarse.RelativeGap > .001);
         Assert.True(refined.DirectionsTested > 1);
         Assert.InRange(refined.RelativeGap, 0, .0001);
@@ -108,7 +175,7 @@ public sealed class CapsuleFit2DTests
             var angle = random.NextSingle() * MathF.PI;
             var points = Enumerable.Range(0, 24).Select(_ => new Vector2f(
                 (1 + i % 5) * (random.NextSingle() - .5f), random.NextSingle() - .5f).Rotate(angle)).ToArray();
-            var coarse = CapsuleFit2D.MinimumArea(points);
+            var coarse = CapsuleFit2D.MinimumArea(points, relativeTolerance: .001);
             var tight = CapsuleFit2D.MinimumArea(points, relativeTolerance: 1e-5);
 
             AssertEncloses(coarse, points);
@@ -125,7 +192,7 @@ public sealed class CapsuleFit2DTests
     {
         Vector2f[] points = [new(-2.4f, .35f), new(-1.8f, -.65f), new(.55f, -1.1f), new(2.25f, -.4f),
             new(2.1f, .5f), new(1.1f, .92f), new(-.95f, 1.2f), new(-2, 1.1f), default];
-        var coarse = CapsuleFit2D.MinimumArea(points);
+        var coarse = CapsuleFit2D.MinimumArea(points, relativeTolerance: .001);
         var local = CapsuleFit2D.MinimumArea(points, relativeTolerance: .001, refinementTolerance: 1e-5);
         AssertEncloses(local, points);
         Assert.Equal(coarse.SelectionWork, local.SelectionWork);
@@ -155,10 +222,10 @@ public sealed class CapsuleFit2DTests
     public void LocalRefinementUsesTheRemainingBudgetAndKeepsTheSmallerRoundedCapsule()
     {
         Vector2f[] triangle = [new(1, 0), new(-.5f, .8660254f), new(-.5f, -.8660254f)];
-        var first = CapsuleFit2D.MinimumArea(triangle);
+        var first = CapsuleFit2D.MinimumArea(triangle, relativeTolerance: .001);
         var limit = first.DirectionsTested + 10;
-        var splits = CapsuleFit2D.MinimumArea(triangle, maxDirections: limit, refinementTolerance: 1e-7);
-        var fit = CapsuleFit2D.MinimumArea(triangle, maxDirections: limit + 1, refinementTolerance: 1e-7);
+        var splits = CapsuleFit2D.MinimumArea(triangle, relativeTolerance: .001, maxDirections: limit, refinementTolerance: 1e-7);
+        var fit = CapsuleFit2D.MinimumArea(triangle, relativeTolerance: .001, maxDirections: limit + 1, refinementTolerance: 1e-7);
         AssertEncloses(splits, triangle);
         AssertEncloses(fit, triangle);
         Assert.Equal(limit, splits.DirectionsTested);
@@ -234,6 +301,24 @@ public sealed class CapsuleFit2DTests
         AssertEncloses(fit, points);
         Assert.InRange(fit.Area / ((double)scale * scale), 10.5178, 10.529);
         Assert.InRange(fit.RelativeGap, 0, .00101);
+    }
+
+    [Fact]
+    public void RoundingLongSpineEndpointsIndependentlyCanSaveARadiusStep()
+    {
+        // Rounding every coordinate to nearest on this thin hull inflates
+        // the radius enough to leave a gap above 7e-7.
+        Vector2f[] points =
+        [
+            new(-.5015484f, -.49466985f), new(-.24468273f, -4.489911f), new(-.09786357f, -5.944752f),
+            new(.7203518f, -9.571467f), new(.89913183f, -7.154401f), new(.80855554f, .761927f),
+            new(.11147243f, 9.342093f)
+        ];
+        var fit = CapsuleFit2D.MinimumArea(points);
+        AssertEncloses(fit, points);
+        Assert.InRange(fit.RelativeGap, 0, 2e-7);
+        var smaller = fit.ToCapsule() with { Radius = MathF.BitDecrement(fit.Radius) };
+        Assert.Contains(points, p => !smaller.ContainsPoint(p));
     }
 
     [Fact]
