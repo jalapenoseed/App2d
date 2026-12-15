@@ -110,6 +110,23 @@ public sealed class CapsuleFit2DTests
     }
 
     [Fact]
+    public void DenseRingCanFinishOnTheHullAloneUnlessRefinementNeedsMore()
+    {
+        var points = Ring(720);
+        var coarse = CapsuleFit2D.MinimumArea(points, relativeTolerance: 2e-5);
+        AssertEncloses(coarse, points);
+        Assert.Equal(1, coarse.DirectionsTested);
+        Assert.InRange(coarse.RelativeGap, 1.2e-5, 1.4e-5);
+
+        var refined = CapsuleFit2D.MinimumArea(points, relativeTolerance: 2e-5, refinementTolerance: 1e-7);
+        AssertEncloses(refined, points);
+        Assert.Equal(coarse.SelectionWork, refined.SelectionWork);
+        Assert.True(refined.RefinementWork.DirectionsTested > 0);
+        Assert.InRange(refined.SearchGap, 0, 1e-7);
+        Assert.True(refined.LowerAreaEstimate > coarse.LowerAreaEstimate);
+    }
+
+    [Fact]
     public void NearlyCircularEllipseKeepsItsShortWinningSpine()
     {
         var points = Ring(64, 1.001);
@@ -151,6 +168,133 @@ public sealed class CapsuleFit2DTests
         Assert.InRange(refined.RelativeGap, 0, .0001);
         Assert.InRange(refined.Area, 11.5684, 11.5686);
         Assert.InRange(refined.Area, coarse.LowerAreaEstimate, coarse.Area);
+    }
+
+    [Fact]
+    public void EvenOneDirectionBoundsBothRegionsByTheHullArea()
+    {
+        Vector2f[] triangle = [new(0, 0), new(1, 2.5f), new(4, 0)];
+        Vector2f[] thin = [new(1_000_000, -2_000_000), new(1_000_064, -2_000_000),
+            new(1_000_064, -1_999_999.875f), new(1_000_000, -1_999_999.875f)];
+        foreach (var (points, area) in new[] { (triangle, 5d), (Rectangle, 8d), (thin, 8d) })
+        {
+            var tight = CapsuleFit2D.MinimumArea(points);
+            for (var budget = 1; budget <= 5; budget++)
+            {
+                var fit = CapsuleFit2D.MinimumArea(points, maxDirections: budget);
+                AssertEncloses(fit, points);
+                Assert.InRange(fit.DirectionsTested, 1, budget);
+                Assert.True(fit.InsideLowerAreaEstimate >= area * (1 - 1e-7));
+                Assert.True(fit.OutsideLowerAreaEstimate >= area * (1 - 1e-7));
+                Assert.True(fit.LowerAreaEstimate <= tight.Area);
+                Assert.True(double.IsFinite(fit.SearchGap));
+                Assert.True(double.IsFinite(fit.RelativeGap));
+                Assert.True(fit.RelativeGap >= fit.Area / tight.Area - 1);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(float.Epsilon)]
+    [InlineData(1e-40f)]
+    public void SubnormalRadiiRoundOutwardEvenAtTheSmallestBudget(float unit)
+    {
+        Vector2f[] points = [default, new(unit, 0), new(0, unit)];
+        foreach (var budget in new[] { 1, 5, 25_001 })
+        {
+            var fit = CapsuleFit2D.MinimumArea(points, maxDirections: budget);
+            AssertEncloses(fit, points);
+            Assert.True(float.IsSubnormal(fit.Radius));
+            Assert.True(double.IsFinite(fit.SearchGap));
+            Assert.True(double.IsFinite(fit.RelativeGap));
+            var smaller = fit.ToCapsule() with { Radius = MathF.BitDecrement(fit.Radius) };
+            Assert.Contains(points, p => !smaller.ContainsPoint(p));
+        }
+    }
+
+    [Fact]
+    public void ExtremelyThinTriangleKeepsAPositiveBoundAfterNormalization()
+    {
+        Vector2f[] points = [default, new(float.Epsilon, 0), new(1, 1)];
+        var fit = CapsuleFit2D.MinimumArea(points, maxDirections: 1);
+        AssertEncloses(fit, points);
+        Assert.Equal(float.Epsilon, fit.Radius);
+        Assert.InRange(fit.LowerAreaEstimate, .49 * float.Epsilon, .5 * float.Epsilon);
+        Assert.True(double.IsFinite(fit.RelativeGap));
+        Assert.Equal(fit.RelativeGap, fit.SearchGap);
+    }
+
+    [Fact]
+    public void SectorBoundsStayBelowFeasibleAreasAcrossTheWholeInterval()
+    {
+        var random = new Random(2781);
+        var cases = new List<Vector2f[]> { Ring(8), Ring(14)[3..], Ring(3), Rectangle };
+        for (var i = 0; i < 4; i++)
+        {
+            var angle = random.NextSingle() * MathF.PI;
+            cases.Add(Enumerable.Range(0, 7).Select(_ => new Vector2f(
+                (i + 1) * (random.NextSingle() - .5f), random.NextSingle() - .5f).Rotate(angle)).ToArray());
+        }
+
+        foreach (var points in cases)
+        {
+            var sectors = new List<(Vector2d Center, double HalfWidth, double Lower)>();
+            var fit = CapsuleFit2D.Fit(points, 1e-7, 129, null,
+                (axis, halfWidth, lower) => sectors.Add((axis, halfWidth, lower)));
+            AssertEncloses(fit, points);
+            Assert.NotEmpty(sectors);
+            foreach (var (center, halfWidth, lower) in sectors)
+            {
+                // Include the endpoints, midpoint and interior of narrow sectors too.
+                var steps = Math.Max(4, (int)Math.Ceiling(halfWidth * 128 / Math.PI));
+                for (var i = -steps; i <= steps; i++)
+                {
+                    var axis = center.Rotate(halfWidth * i / steps);
+                    var feasible = SampleDirection(points, axis);
+                    Assert.True(lower <= feasible * (1 + 1e-12),
+                        $"Sector {center} +/- {halfWidth:R} has bound {lower:R} above {feasible:R} at {axis}");
+                }
+            }
+        }
+    }
+
+    // Independent nested ternary searches in physical radius and height. Each
+    // sample gives a feasible upper bound without using the fitter's pruning.
+    private static double SampleDirection(Vector2f[] points, Vector2d axis)
+    {
+        var projected = points.Select(p => new Vector2d(axis.Dot(p.ToVector2d()), axis.Cross(p.ToVector2d()))).ToArray();
+        var min = projected.Min(p => p.Y);
+        var max = projected.Max(p => p.Y);
+        var diskRadius = projected.Max(p => p.Length());
+        return Minimize((max - min) / 2, diskRadius, radius =>
+            Minimize(max - radius, min + radius, height =>
+            {
+                var left = double.PositiveInfinity;
+                var right = double.NegativeInfinity;
+                foreach (var point in projected)
+                {
+                    var dy = point.Y - height;
+                    var half = Math.Sqrt(Math.Max(0, radius * radius - dy * dy));
+                    left = Math.Min(left, point.X + half);
+                    right = Math.Max(right, point.X - half);
+                }
+                return Math.PI * radius * radius + 2 * radius * Math.Max(0, right - left);
+            }));
+
+        static double Minimize(double low, double high, Func<double, double> cost)
+        {
+            var best = Math.Min(cost(low), cost(high));
+            for (var step = 0; step < 28 && low < high; step++)
+            {
+                var third = (high - low) / 3;
+                var a = cost(low + third);
+                var b = cost(high - third);
+                best = Math.Min(best, Math.Min(a, b));
+                if (a <= b) high -= third;
+                else low += third;
+            }
+            return best;
+        }
     }
 
     [Fact]

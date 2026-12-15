@@ -63,7 +63,7 @@ public sealed class AnimationPlayer2D<TFrame>
             return;
         }
 
-        CurrentFrameIndex = (Clip?.GetFrameIndexAtTime(ElapsedSeconds)) ?? 0;
+        CurrentFrameIndex = Clip?.GetFrameIndexAtTime(ElapsedSeconds) ?? 0;
     }
 
     public void Update(float deltaSeconds)

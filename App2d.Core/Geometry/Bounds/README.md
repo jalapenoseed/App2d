@@ -29,7 +29,7 @@ var fit = CapsuleFit2D.MinimumArea(points, relativeTolerance: 1e-7, maxDirection
 bool meetsTarget = fit.RelativeGap <= 1e-7;
 ~~~
 
-The default target is a relative area gap of $10^{-7}$ over **all** orientations. Both phases share `maxDirections`. The reference direction costs one evaluation, a split costs two, and repeating a full solve at a winning angle costs one. If the budget runs out, the solver still returns a containing fit and reports the remaining gaps.
+The default target is a relative area gap of $10^{-7}$ over **all** orientations. Both phases share `maxDirections`. The reference direction costs one evaluation, a split costs two, and repeating a full solve at a winning angle costs one. The convex hull supplies a positive lower bound for noncollinear input even with `maxDirections: 1`. A large gap means the available bounds leave room for improvement.
 
 To spend less work on competing directions, choose a looser global target and a tighter `refinementTolerance`.
 
@@ -41,13 +41,15 @@ bool meetsGlobalTarget = fit.RelativeGap <= 1e-3;
 
 The example allows other sectors to remain competitive at the finer scale. Omitting `refinementTolerance` uses the global target in both phases. A looser local setting cannot weaken the global target.
 
-`Area` measures the stored spine and radius in double precision before any optional widening. `LowerAreaEstimate` estimates a lower bound on the continuous optimum. `SearchGap` measures the global gap before float conversion. **Check `RelativeGap` for the capsule you actually get.** Both are numerical estimates with ordinary doubles and finite iteration limits.
+`Area` measures the stored spine and radius in double precision before any optional widening. `LowerAreaEstimate` estimates a lower bound on the continuous optimum. `SearchGap` measures the global gap before float conversion. **Check `RelativeGap` for the capsule you actually get.** The derivation below assumes exact arithmetic. The code uses ordinary doubles, numerical padding and finite iteration limits, so the reported gaps are estimates.
 
-The solver reserves 75% of each tolerance for rounding, capped at twice the gap between 1 and the next float. At the default it aims for $2.5\times10^{-8}$ during search. A single outward radius step on a disk can still raise its area by nearly $2.4\times10^{-7}$. Endpoint rounding can matter even more for thin shapes far from the origin. A small area gap does not imply a unique orientation or correctly rounded endpoint coordinates.
+The solver reserves 75% of each tolerance for rounding, capped at twice the gap between 1 and the next float. At the default it aims for $2.5\times10^{-8}$ during search. For a normal float radius a single outward step on a disk can still raise its area by nearly $2.4\times10^{-7}$ in relative terms. Subnormal radii have constant absolute spacing, so the relative change can be much larger. Endpoint rounding matters especially for thin shapes far from the origin.
 
-**Containment is checked independently of the search tolerance.** Whenever a radius solve improves the continuous fit, the fitter compares its rounded spine with the best stored enclosure on the hull. At the winning angle it also recomputes the endpoint intervals at the nearest float radius and its two neighbors. A slightly longer spine can save a radius step, or a larger radius can buy a shorter spine.
+**Containment is checked independently of the search tolerance.** Initial candidates include the box-centered disk and a spine joining the original reference pair. Keeping the original endpoints avoids losing precision on very thin hulls. Whenever a radius solve improves the continuous fit, the fitter compares its rounded spine with the best stored enclosure on the hull. At the winning angle it also recomputes the endpoint intervals at the nearest float radius and its two neighbors. A slightly longer spine can save a radius step, or a larger radius can buy a shorter spine.
 
-If storage increased area by more than half a float epsilon, each of those three trials checks both adjacent floats for each endpoint coordinate, up to 16 combinations. Finally the fitter recomputes the maximum squared distance of every original point using the same operation as `Capsule2.ContainsPoint` and rounds the radius outward if necessary.
+If storage increased area by more than half a float epsilon, each of those three trials checks both adjacent floats for each endpoint coordinate, up to 16 combinations. This is a local improvement heuristic. A different float spine may be better even if none of the neighbors improve the fit.
+
+Finally `Enclose` computes the maximum squared distance $s$ over **all** original points using the same double operation as `Capsule2.ContainsPoint`. It tests the float radius $R$ using $(\mathrm{double})R\cdot R\ge s$. If the test fails, one `BitIncrement` suffices. The double square root followed by the float conversion is less than one float step below the true root, including when rounding to zero or a subnormal. The product of two finite floats is exact in double. This establishes containment under the collision predicate. At the upper end of the float range, a box-spanning spine supplies a fallback if the radius would overflow.
 
 ## Geometry of the fit
 
@@ -73,7 +75,7 @@ $$
 \max_i y_i-r\le t\le\min_i y_i+r.
 $$
 
-At such a height the disk cuts the line in an interval with half-length $s_i$.
+The fitter also clips this interval to $[\min_i y_i,\max_i y_i]$. Moving an exterior height to the nearest endpoint of that range decreases every transverse distance. At a feasible height the disk cuts the line in an interval with half-length $s_i$.
 
 $$
 s_i=\sqrt{r^2-(t-y_i)^2},\qquad I_i=[x_i-s_i,x_i+s_i].
@@ -91,7 +93,7 @@ When $B>A$, use $A$ and $B$ as endpoints. Otherwise all the intervals overlap an
 
 For a fixed radius each $-s_i$ is convex in $t$. The length is the maximum of zero and all pair gaps $x_i-x_j-s_i-s_j$, hence convex. The two extrema in step 1 identify an active pair in one pass. Each pair gap is symmetric about $(y_i+y_j)/2$ and minimized there. Clamp that midpoint to the current bracket.
 
-If the active gap is positive, keep the side of the height bracket toward that midpoint. On the discarded side this pair alone prevents a better result. At ties any active pair works. The pair's minimum gap on the bracket gives a lower bound on the full problem, while the actual segment found at the trial height gives an upper bound. A zero-length solution already minimizes length for this radius.
+If the active gap is positive, keep the side of the height bracket toward that midpoint. On the discarded side this pair alone prevents a better result. At ties any active pair works. The bracket therefore retains a minimizer. The pair's minimum gap on the bracket gives a lower bound on the full problem, while the actual segment found at the trial height gives an upper bound. A zero-length solution already minimizes length for this radius.
 
 When both active half-chords are positive, the active pair also gives a supporting line for the area. Its slope at height $t$ is
 
@@ -111,13 +113,13 @@ $$
 
 Its domain $q>0$, $|z_i|\le1$ is convex. The objective is jointly convex too, as shown below. Minimizing over $b$ therefore gives a convex function of $q$. Golden-section search can cross changes in which vertices touch the capsule without locating the transitions.
 
-The implementation rescales $q$ to $Q=a/r$, where $a$ is the transverse half-span at this angle. Let $D$ be the point set's diameter. A spine through the midpoint of the strip has length at most $D$ and radius $a$. Any feasible capsule satisfies $D\le L+2r$, hence
+The implementation rescales $q$ to $Q=a/r$, where $a$ is the transverse half-span at this angle. Let $D$ be the point set's diameter. A spine through the midpoint of the strip has length at most $D$ and radius $a$. For any feasible capsule, $D\le L+2r$ and $2\ge\pi/2$, so
 
 $$
-\frac{\pi}{2}Dr \le F \le 2Da+\pi a^2
+F=2Lr+\pi r^2\ge\frac{\pi}{2}r(L+2r)\ge\frac{\pi}{2}Dr.
 $$
 
-at an optimum. Using $a\le D/2$ gives $a\le r^*\le(1+4/\pi)a$. The fixed bracket $0.4\le Q\le1$ covers this range.
+At the optimum $F^*\le 2Da+\pi a^2$. Dividing by $\pi D/2$ and using $a\le D/2$ gives $a\le r^*\le(1+4/\pi)a$. The fixed bracket $0.4\le Q\le1$ covers this range.
 
 Convexity also lets the search keep a lower estimate for every discarded interval. For samples $x<y$ with lower and upper area estimates $\ell$ and $u$, the secant inequality on the right gives
 
@@ -153,9 +155,28 @@ $$
 \ \ge\ 6\pi-\frac{64}{3}\sqrt{\frac23}>0.
 $$
 
-The last step maximizes $2w-w^3$ on $[0,1]$. When $d=0$ and the path changes $b$, the squared terms are positive. Each active pair thus has positive definite Hessian, including when tied with the disk. By continuity it stays convex in a neighborhood. Inactive branches stay below the maximum in a sufficiently small neighborhood. Taking the maximum of the remaining convex branches, including the disk, proves local convexity. Restriction to straight lines gives global convexity, and continuity extends it to the boundary where a half-chord vanishes.
+The last step maximizes $2w-w^3$ on $[0,1]$. When $d=0$ and the path changes $b$, the squared terms are positive. Thus each active pair has positive definite Hessian in the interior, even at a tie. The disk branch $\pi/q^2$ is strictly convex in $q$ and flat in $b$. By continuity, each active branch remains convex locally and inactive branches stay below the maximum in a sufficiently small neighborhood. Their maximum is locally convex. On a line segment local convexity implies convexity.
+
+**Zero half-chords.** On any feasible segment in $(q,b)$, $z_k$ is affine in the segment parameter. If it reaches $+1$ or $-1$ at an interior point, it is constant there and throughout the segment. Then $-2w_k/q^2$ vanishes identically. Drop its squared term and its zero contribution to the bracket before differentiating the remaining terms. This keeps the same lower estimate, even if both chords vanish. If a chord vanishes only at an endpoint, extend the segment inequality there by continuity. This argument also applies to the affine $z_k$ used in step 4.
+
+**Uniqueness for a fixed direction.** Two distinct minimizers would make the entire joining segment minimizing. If $q$ varies, every active branch is strictly convex along that segment locally. With $q$ fixed and $L>0$, an active pair is strictly convex in $b$. Both rule out a constant minimum. With $L=0$, two distinct heights would give two distinct centers of enclosing disks of the same optimal radius. At their midpoint every squared point distance decreases from the average of the two squared distances by one quarter of the squared center separation. A smaller disk would fit, contradicting optimality.
 
 ### 4. Search the orientations
+
+#### Start with the area of the hull
+
+Every capsule is convex, so its area is at least the area $A_h$ of the convex hull. This applies to every direction. For the counterclockwise hull the shoelace sum $\sum_i p_i\times p_{i+1}$ equals $2A_h$. In the original coordinates each product of two float components is exact in double. Rounding each subtraction and each running sum downward by one double step gives a lower estimate even under cancellation. As a fallback, every float is an integer multiple of $2^{-149}$, so a noncollinear float triangle has twice-area at least $2^{-298}$.
+
+The root sector inherits the hull bound divided by the squared box diagonal, padded down by a further relative $10^{-12}$. A phase needs no splits if the first fit already meets its target against this bound. For an ideal regular $n$-gon of circumradius $R$,
+
+$$
+\frac{A_h}{\pi R^2}=\frac{\sin(2\pi/n)}{2\pi/n}
+=1-\frac{2\pi^2}{3n^2}+O(n^{-4}).
+$$
+
+At 720 sides the disk is within about $1.27\times10^{-5}$ of the hull. The ideal ratio reaches a $10^{-7}$ gap at about 8,112 sides. The actual stopping test uses the input vertices and the phase tolerance after reserving room for rounding. A tighter local phase can still split the root.
+
+#### Bound the width and rotation cost
 
 Rotation can have several minima. The fitter scales the bounding box diagonal to one and picks a pair of points separated by distance $d$ across its longer coordinate range. If $\theta$ is the angle from that pair, measured modulo $\pi$, its transverse projection requires $d |\sin\theta|\le2r$. Together with $F\ge\pi dr/2$ this restricts any improvement over the current area $U$ to
 
@@ -163,9 +184,15 @@ $$
 |\sin\theta|\le\frac{4U}{\pi d^2}.
 $$
 
-The fitter splits the angular interval with the lowest remaining bound first. Let $\delta$ be a sector's half-angle in radians and $a_c$ the transverse half-span at its center. The projection of any point difference changes by at most $\delta$, so the radius throughout the sector satisfies $r\ge r_0=\max(0,a_c-\delta/2)$. This gives a lower bound $F\ge F(\max(0,d-2r_0),r_0)$. The expression is increasing in $r_0$.
+The fitter splits the angular interval with the lowest remaining bound first. Let $\delta$ be a sector's half-angle in radians and $a_c$ the transverse half-span at its center. The projection of any point difference changes by at most $\delta$, so the radius throughout the sector satisfies $r\ge r_0=\max(0,a_c-\delta/2)$. Since $L\ge\max(0,d-2r)$, the area is at least $m(r)=F(\max(0,d-2r),r)$. This function is continuous and increasing for every $d>0$. On $0\le r\le d/2$,
 
-Every competitive spine has length at most one. For $r_0>0$ its length is also at most $(U-\pi r_0^2)/(2r_0)$. Call the tighter limit $M$. Rotating the spine to the sector center moves any point on it at most $L\sin(\delta/2)\le M\delta/2$. Inflating the radius by $e=M\delta/2$ restores containment. Since $(L+\pi r)^2=L^2+\pi F$, the area increase is at most
+$$
+m'(r)=2d+2(\pi-4)r\ge(\pi-2)d>0.
+$$
+
+For $r\ge d/2$, $m(r)=\pi r^2$ is increasing too. Hence $F\ge m(r_0)$.
+
+By step 1 a shortest feasible spine has length at most the longitudinal span, hence at most one. If it costs at most $U$ and $r_0>0$, its length is also at most $(U-\pi r_0^2)/(2r_0)$. Call the tighter limit $M$. Rotating the spine to the sector center moves any point on it at most $L\sin(\delta/2)\le M\delta/2$. Inflating the radius by $e=M\delta/2$ restores containment. Since $(L+\pi r)^2=L^2+\pi F$, the area increase is at most
 
 $$
 2e\sqrt{M^2+\pi U}+\pi e^2.
@@ -201,11 +228,17 @@ r_{\rm peak}=\frac{N}{2-\pi\alpha},\qquad
 F_{\rm peak}=\frac{N^2}{\alpha(2-\pi\alpha)}.
 $$
 
-If the peak exceeds a feasible disk's area, no minimizing radius can be smaller than $r_{\rm peak}$. The disk radius is at least $N$, and the optimal area at fixed direction is convex in $1/r$ by step 3. Going past the peak toward smaller radii can only increase the area. If the peak radius is infeasible because of the transverse span, smaller radii are already excluded. This improves the length limit even when the simple width estimate is loose.
+If the peak exceeds a feasible disk's area, no minimizing radius can be smaller than $r_{\rm peak}$. The disk radius is at least $N$, and the optimal area at fixed direction is convex in $1/r$ by step 3. Going past the peak toward smaller radii can only increase the area. If the peak radius is infeasible because of the transverse span, smaller radii are already excluded. A feasible disk comes from either the box center or a capsule's spine midpoint with radius $r+L/2$. This improves the length limit even when the simple width estimate is loose.
 
 #### Bound dips between sampled orientations
 
-Let $f(\theta)$ be the optimal area at a fixed direction. For $r_0>0$ in normalized coordinates, $f(\theta)+C\theta^2/2$ is convex on the sector for $C=14+1/r_0$. Use a center lower estimate $B$ and endpoint upper estimates $U_-,U_+$ carried down from earlier solves. A feasible disk supplies any missing upper estimate. Extrapolate the left endpoint through the center to bound the right half, and conversely. After subtracting the quadratic the extrapolations are concave, so checking the center and endpoints suffices. The resulting lower estimate is
+Let $f(\theta)$ be the optimal area at a fixed direction. For $r_0>0$ in normalized coordinates, $f(\theta)+C\theta^2/2$ is convex on the sector for $C=14+1/r_0$. Use a center lower estimate $B$ and endpoint upper estimates $U_-,U_+$ carried down from earlier solves. A feasible disk supplies any missing upper estimate. Extrapolating the left endpoint through the center $\theta_c$ gives, for $0\le s\le\delta$,
+
+$$
+f(\theta_c+s)\ge B+\frac{s}{\delta}(B-U_-)-\frac C2 s(s+\delta).
+$$
+
+Use the opposite endpoint for the left half. Both expressions are concave in $s$, so checking the center and endpoints suffices. The resulting lower estimate is
 
 $$
 \min\{B,\ 2B-\max(U_-,U_+)-C\delta^2\}.
@@ -222,9 +255,19 @@ $$
 
 Here $K$ is the bracket in step 3. Keeping $qD_{ij}=w_i+w_j+L/r$ in that estimate gives $K>1.4+4L/r$. The disk branch obeys the same lower estimate with $L=P=0$ and no squared terms.
 
-If convexity failed, some quadratic $\psi$ with $\psi''=-C$ would give $f-\psi$ a strict excess over its endpoint values at an interior maximum. At that point $|\psi'|\le L(L+\pi r)$ by rotating the optimal spine through an infinitesimal angle in either direction. The same bound applies from nearby minimizers by continuity. Indeed the fixed-angle minimizer in $(q,b)$ is unique by step 3's strict curvature in $q$ and strict convexity of the positive length in $b$. For a disk, two distinct centers would allow a smaller disk at their midpoint. Local compactness and uniqueness then give continuity.
+**Continuity of the minimizing parameters.** Rotating an optimal spine by $h$ and increasing its radius by $L|h|/2$ gives a feasible fit at the new angle. Applying this comparison in both directions proves continuity of $f$ since $L\le1$ and the box disk gives $r\le1/2$. Throughout the sector $r\ge r_0>0$, so $q$ and $b$ are bounded. Every sequence of nearby minimizers has a convergent subsequence. Its limit remains feasible by the closed strip constraints, and achieves the limiting value by continuity of the objective. Uniqueness from step 3 forces every such limit to be the same minimizer. In particular $r$ and $L$ vary continuously.
 
-At the minimizing $(v,b)$, completing the square in $\lambda$ makes $H-\psi(\theta)$ locally convex, strictly so along paths changing angle, provided
+**Slope at a contact.** If convexity failed, subtract the quadratic $C\theta^2/2$ from a chord witnessing failure. The resulting function $\psi$ has $\psi''=-C$, and $f-\psi$ attains a maximum at an interior angle $\theta_*$. Write $L_h,r_h$ for the optimum at $\theta_*+h$. Rotate that nearby spine back to $\theta_*$ and inflate by $L_h|h|/2$. Combining feasibility with maximality gives
+
+$$
+-L_h(L_h+\pi r_h)|h|-\frac{\pi L_h^2h^2}{4}
+\le f(\theta_*+h)-f(\theta_*)
+\le \psi(\theta_*+h)-\psi(\theta_*).
+$$
+
+Taking the two signs of $h$ separately gives $|\psi'(\theta_*)|\le L(L+\pi r)$ by continuity. This only differentiates $\psi$.
+
+At the minimizing $(v,b)$, subtracting $\psi(\theta)$ adds $C\omega^2+2\psi'\lambda\omega$ to the second derivative of $H$. Completing the square in $\lambda$ gives local convexity, strict along paths changing angle, provided
 
 $$
 C>2H+\frac{(4P-\psi'/r)^2}{K}.
@@ -236,7 +279,9 @@ $$
 2H+\frac{64r^2}{1.4}+\frac{L(L+\pi r)^2}{4r}<14+\frac1{r_0}.
 $$
 
-The box disk gives $H\le\pi/4$ and $r\le1/2$, while $L\le1$ and $(L+\pi r)^2=L^2+\pi H$. The strict inequality persists locally for every active branch, with continuity to zero half-chords as in step 3. The maximum of these branches inherits convexity. Join nearby minimizers on opposite sides by a straight segment in $(v,b)$. At the interior angle of the supposed maximum this gives a strictly smaller feasible value of $H-\psi$, a contradiction.
+Indeed $|4P-\psi'/r|\le8r+(L/r)(L+\pi r)$, and for $L=0$ the second term vanishes. The box disk gives $H\le\pi/4$ and $r\le1/2$, while $L\le1$ and $(L+\pi r)^2=L^2+\pi H$. Thus the first two terms total less than 14 and the last is at most $1/r_0$.
+
+The strict inequality persists locally for every branch active at the minimizer. The nonsingular coefficients $H,P,K$ remain continuous at zero chords. On each feasible segment use the zero-chord argument of step 3. Inactive branches stay below the maximum locally. Join two nearby minimizers on opposite sides of $\theta_*$ by a straight segment in $(v,b)$. It stays in this neighborhood and its direction passes through $\theta_*$ with $\omega\ne0$. The maximum of the active branches minus $\psi$ is strictly convex along the segment. At the crossing it gives a feasible value strictly below $f(\theta_*)-\psi(\theta_*)$, since neither endpoint exceeds that maximum. This contradiction proves the curvature bound.
 
 #### Stop inner work early
 
@@ -254,7 +299,13 @@ The first test clears the sector for this phase. Its bound remains available for
 
 Let $U$ be the best feasible area so far. During selection the queue always splits the sector with the lowest bound. A good sample alone cannot eliminate competing directions. Once the other sectors meet the selection target, the fitter keeps the interval containing the best sampled angle. If the angle lies on a split, it keeps both adjacent intervals. This region stays fixed during refinement. If selection runs out of work budget, the region is provisional.
 
-Let $B_\text{in}$ and $B_\text{out}$ be the lowest bounds inside and outside this region. The fitter preserves the outside bound when it switches to local work.
+**Queue invariant.** For each sector $S$, write $m_S$ for its true minimum and $U$ for the current continuous incumbent. Some bounds only constrain candidates costing at most $U$. For a computed bound $B_S$ the required statement is therefore $m_S\ge\min(B_S,U)$. It holds trivially if $m_S>U$. Otherwise a minimizing capsule meets all the competitive restrictions used to derive $B_S$.
+
+- A split partitions the parent, and each child inherits its bound. Lowering $U$ preserves the invariant.
+- When `Visit` skips a center solve because the phase target is met, it still calls `AddSector`. Every bound below $U$ stays in the queue. Only a bound at least $U$ allows the fitter to omit the sector. Its minimum is then at least that incumbent and hence every later incumbent.
+- At handoff `KeepWinningSector` takes the minimum of the incumbent and all pending outside bounds. It preserves that value as $B_\text{out}$ during refinement. The least pending inside bound capped by the final incumbent gives $B_\text{in}$. An empty group uses its incumbent cap. Stopping for the direction budget leaves these bounds intact.
+
+Consequently $B=\min(B_\text{in},B_\text{out})\le F^*$, the global minimum. The phase tolerance controls when to stop. **No tolerance term needs to be added to the gap.**
 
 The reference direction gets a full radius solve. If budget remains after the outside bound meets its target, the fitter also runs a full solve at the selected angle and again if local refinement changes that angle. It skips repeats of the reference direction. Each full solve can improve the feasible area while leaving the bounds on unsampled angles intact. The fitter compares the rounded spines before and after these solves.
 
@@ -264,14 +315,25 @@ The reference direction gets a full radius solve. If budget remains after the ou
 | Finish local refinement | $B_\text{in}\ge U/(1+\varepsilon_\text{refinement})$ |
 | Meet a global target $\varepsilon$ | $\min(B_\text{in},B_\text{out})\ge U/(1+\varepsilon)$ |
 
-The returned `InsideLowerAreaEstimate` and `OutsideLowerAreaEstimate` are in squared input units. For reporting, use the **stored** area $U$ and clamp each gap independently.
+The returned `InsideLowerAreaEstimate` and `OutsideLowerAreaEstimate` are in squared input units. The fitter takes the maximum of each converted estimate and the original hull bound, avoiding a round trip through normalized units for that bound. If centering erases the width of an extremely thin hull and the continuous area falls below the hull bound, the fitter uses the original hull bound for both regions and reports the checked stored gap for `SearchGap` too.
+
+For the stored area $A$, clamp each gap independently.
 
 $$
-g(B)=\max(0,U/B-1),\qquad
+g(B)=\max(0,A/B-1),\qquad
 g_\text{global}=\max(g(B_\text{in}),g(B_\text{out})).
 $$
 
-A zero-area fit has zero gap. A positive area with no positive lower bound has infinite gap. `InsideGap` and `OutsideGap` report the two terms. Even if `InsideGap` is zero, a competitive outside sector keeps `RelativeGap` above the requested tolerance. Meeting a gap target bounds possible area improvement and does not imply a unique orientation.
+A zero-area fit has zero gap. A manually constructed positive-area fit with no positive lower bound has infinite gap. `InsideGap` and `OutsideGap` report the two terms. `RelativeGap` reports their maximum.
+
+For geometric enclosures let $F^*_{\rm float}$ be the smallest area attainable with float endpoints and radius. The continuous lower bound applies to this smaller feasible set too. For $B>0$,
+
+$$
+B\le F^*\le F^*_{\rm float}\le A,\qquad
+\frac{A}{F^*_{\rm float}}-1\le\frac{A}{F^*}-1\le\frac{A}{B}-1.
+$$
+
+This bounds the relative excess of the stored area. It cannot establish that a particular float capsule is optimal or that a gap above target is unavoidable. If `SearchGap` already exceeds the target, unresolved search uncertainty can contribute as well.
 
 ## Cost and checks
 
@@ -291,4 +353,6 @@ Run the [benchmark](../../../tools/CapsuleFitProbe/Program.cs) from the reposito
 dotnet run -c Release --project tools/CapsuleFitProbe/CapsuleFitProbe.csproj
 ~~~
 
-[CapsuleFit2DTests](../../../App2d.Tests/Geometry/CapsuleFit2DTests.cs) cover the rectangle tradeoff, free rotation, a disk optimum, thin geometry, float rounding, competing sectors and budget exhaustion. For related work on finding the shortest spine at a prescribed radius, see [van Beusekom et al., Capturing the Shape of a Point Set With a Line Segment](https://cgt-journal.org/index.php/cgt/article/view/74).
+[CapsuleFit2DTests](../../../App2d.Tests/Geometry/CapsuleFit2DTests.cs) check small budgets, subnormal radii, thin and translated geometry, disks, near-disks and competing sectors. An independent nested search over radius and height samples directions inside each observed sector, including discarded sectors. Any feasible area below the reported bound would disprove it. Passing a finite scan provides regression coverage and leaves the mathematical justification to the derivation above.
+
+For related work on finding the shortest spine at a prescribed radius, see [van Beusekom et al., Capturing the Shape of a Point Set With a Line Segment](https://cgt-journal.org/index.php/cgt/article/view/74).

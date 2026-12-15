@@ -235,8 +235,7 @@ public sealed class ResourceCatalog2D(string root) : IDisposable
 
     private Slot AddJsonSlot<T>(string key, string jsonPath, Action<object>? validate) where T : class
     {
-        Slot? slot = null;
-        slot = new Slot(typeof(T), jsonPath, true, () => ReadJson<T>(key, jsonPath, validate), () => _resources.Load<T>(key));
+        Slot? slot = new Slot(typeof(T), jsonPath, true, () => ReadJson<T>(key, jsonPath, validate), () => _resources.Load<T>(key));
         _resources.Register<T>(key, () => (T)slot!.Value!, source: jsonPath);
         _slots.Add(key, slot);
         return slot;
