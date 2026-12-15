@@ -10,7 +10,7 @@ var fit = CapsuleFit2D.MinimumArea(mesh.Vertices);
 Capsule2 collider = fit.ToCapsule(minimumRadius: 0.01f);
 ~~~
 
-The input can be a `ReadOnlySpan<Vector2f>` or an `IEnumerable<Vector2f>`. Order, duplicate vertices, triangle winding and interior points do not affect the geometric problem. A capsule is convex, so containing a triangle's three vertices covers the entire triangle. A single capsule also fills in concavities and gaps between disconnected components.
+The input can be a `ReadOnlySpan<Vector2f>`, an `IEnumerable<Vector2f>`, or a counter-clockwise [ConvexPolygon2D](../Shapes/ConvexPolygon2D.cs) when the hull is already known. For unordered points, order, duplicate vertices, triangle winding and interior points do not affect the geometric problem. A capsule is convex, so containing a triangle's three vertices covers the entire triangle. A single capsule also fills in concavities and gaps between disconnected components.
 
 ## Collision thickness and accuracy
 
@@ -121,19 +121,19 @@ $$
 
 At the optimum $F^*\le 2Da+\pi a^2$. Dividing by $\pi D/2$ and using $a\le D/2$ gives $a\le r^*\le(1+4/\pi)a$. The fixed bracket $0.4\le Q\le1$ covers this range.
 
-Convexity also lets the search keep a lower estimate for every discarded interval. For samples $x<y$ with lower and upper area estimates $\ell$ and $u$, the secant inequality on the right gives
+Strong convexity also strengthens the lower estimate on every subinterval and discarded interval. In rescaled $Q=a/r$, the minimized area has strong-convexity modulus $\hat m=c a^2/Q_{\max}^4$ on $(0,Q_{\max}]$, where $c=6\pi-\frac{64\sqrt6}{9}\approx1.430962$. For samples $x,y$ and $\tau=(z-y)/(y-x)\ge0$ in either direction,
 
 $$
-f(z)\ge \ell(y)+\frac{z-y}{y-x}\big(\ell(y)-u(x)\big),\qquad z\ge y.
+f(z)\ge \ell(y)-\tau\big(u(x)-\ell(y)-\tfrac12\hat m(y-x)^2\big)+\tfrac12\hat m(y-x)^2\tau^2.
 $$
 
-The left side is symmetric. For a retained bracket $[l,h]$ a lower bound is $\ell(l)(l/h)^2$. Keeping a feasible spine and growing its radius to the radius at $l$ increases the area by at most $(h/l)^2$.
+Minimizing that parabola over $\tau\in[0,\tau_{\max}]$ bounds the entire segment between $y$ and $y+\tau_{\max}(y-x)$. For a retained bracket $[l,h]$ a scaling lower bound is $\ell(l)(l/h)^2$: keeping a feasible spine and growing its radius to the radius at $l$ increases the area by at most $(h/l)^2$.
 
 #### Try three radii first
 
-Nearby angles often need similar radii. Center three samples $a<b<c$ in scaled reciprocal radius around the current best radius, shifting them to stay in $[0.4,1]$. If $\ell(a)\ge u(b)$, convexity excludes an improvement to the left of $a$. The same test at $c$ handles the right tail. A sample on the domain boundary leaves no tail on that side.
+Nearby angles often need similar radii. Center three samples $a<b<c$ in scaled reciprocal radius around the current best radius, shifting them to stay in $[0.4,1]$. Extend the curved secants outward from $a$ to bound $[0.4,a]$ and from $c$ to bound $[c,1]$; even when an outer sample falls slightly below $u(b)$, strong convexity caps the drop across the tail at $O((b-a)^2)$. A sample on the domain boundary leaves no tail on that side.
 
-With both tails accounted for, extend the secant through $b,c$ to bound $[a,b]$ and the secant through $a,b$ to bound $[b,c]$. Combine each estimate with the scaling bound above. The smaller of the two lower bounds covers the whole domain. The trial spacing scales with the square root of the inner tolerance for a smooth minimum. Near a disk the objective can have a corner, so the spacing scales linearly with tolerance. This choice only affects how often the shortcut succeeds.
+Extend the curved secant through $b,c$ to bound $[a,b]$ and the one through $a,b$ to bound $[b,c]$, combining each estimate with the scaling bound above. The smallest of the four subinterval bounds covers the whole domain. The trial spacing scales with the square root of the inner tolerance for a smooth minimum. Near a disk the objective can have a corner, so the spacing scales linearly with tolerance. This choice only affects how often the shortcut succeeds.
 
 If the probe is inconclusive, use the full golden-section bracket. Its four samples divide the bracket into three subintervals. Bound each with the available secants and take the minimum over all three and all discarded intervals. Keeping the discarded bounds protects against two inexact samples appearing in the wrong order.
 
@@ -155,7 +155,7 @@ $$
 \ \ge\ 6\pi-\frac{64}{3}\sqrt{\frac23}>0.
 $$
 
-The last step maximizes $2w-w^3$ on $[0,1]$. When $d=0$ and the path changes $b$, the squared terms are positive. Thus each active pair has positive definite Hessian in the interior, even at a tie. The disk branch $\pi/q^2$ is strictly convex in $q$ and flat in $b$. By continuity, each active branch remains convex locally and inactive branches stay below the maximum in a sufficiently small neighborhood. Their maximum is locally convex. On a line segment local convexity implies convexity.
+The last step maximizes $2w-w^3$ on $[0,1]$. When $d=0$ and the path changes $b$, the squared terms are positive. Thus each active pair has positive definite Hessian in the interior, even at a tie. The disk branch $\pi/q^2$ has second derivative $6\pi d^2/q^4$ and is flat in $b$. By continuity, each active branch remains convex locally and inactive branches stay below the maximum in a sufficiently small neighborhood. Their maximum is locally convex. On a line segment local convexity implies convexity. On $0<q\le\bar q$, subtracting $\frac{m-\varepsilon}{2}q^2$ for $\varepsilon\in(0,m)$ with $m=(6\pi-\frac{64\sqrt6}{9})/\bar q^4$, letting $\varepsilon\downarrow0$, and minimizing over $b$ likewise proves $m$-strong convexity of the minimized radius objective.
 
 **Zero half-chords.** On any feasible segment in $(q,b)$, $z_k$ is affine in the segment parameter. If it reaches $+1$ or $-1$ at an interior point, it is constant there and throughout the segment. Then $-2w_k/q^2$ vanishes identically. Drop its squared term and its zero contribution to the bracket before differentiating the remaining terms. This keeps the same lower estimate, even if both chords vanish. If a chord vanishes only at an endpoint, extend the segment inequality there by continuity. This argument also applies to the affine $z_k$ used in step 4.
 
@@ -337,7 +337,7 @@ This bounds the relative excess of the stored area. It cannot establish that a p
 
 ## Cost and checks
 
-For $N$ input points and $h$ hull vertices, [the convex hull](../Primitives/Operations/PolygonGeometry2D.cs) costs $O(N\log N)$ in the worst case. Each interval scan costs $O(h)$. The work depends on the number of sampled directions and the convergence of the inner searches. For $K$ directions, at most $R$ radius trials per direction and $T$ height trials per radius, the total is $O(N\log N+KRTh+K\log K)$, including the priority queue. A successful probe takes three radius trials. A failed probe can add three trials to the full 44, giving $R\le47$ and $T\le48$. Final containment takes $O(N)$.
+For $N$ input points and $h$ hull vertices, [the convex hull](../Primitives/Operations/PolygonGeometry2D.cs) costs $O(N\log N)$ in the worst case; passing a counter-clockwise `ConvexPolygon2D` skips hull construction and checks the perimeter in $O(h)$. Each interval scan costs $O(h)$. The work depends on the number of sampled directions and the convergence of the inner searches. For $K$ directions, at most $R$ radius trials per direction and $T$ height trials per radius, the total is $O(N\log N+KRTh+K\log K)$, including the priority queue. A successful probe takes three radius trials. A failed probe can add three trials to the full 44, giving $R\le47$ and $T\le48$. Final containment takes $O(N)$.
 
 `SelectionWork` and `RefinementWork` report separate counts. The same properties directly on the fit give their totals. The counters exclude float conversion and containment checks.
 

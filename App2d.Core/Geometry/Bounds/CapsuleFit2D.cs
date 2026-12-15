@@ -88,14 +88,31 @@ public readonly record struct CapsuleFit2D(
         double relativeTolerance = DefaultTolerance, int maxDirections = DefaultDirectionLimit, double? refinementTolerance = null) =>
         Fit(Ensure.RequireNotNull(points).ToArray(), relativeTolerance, maxDirections, refinementTolerance);
 
+    /// <summary>
+    /// Fits an enclosing capsule to a counter-clockwise convex polygon, skipping convex-hull construction.
+    /// </summary>
+    /// <param name="polygon">A convex polygon with finite vertices ordered counter-clockwise.</param>
+    /// <param name="relativeTolerance">Global relative area target in (0, 1). The default is 1e-7.</param>
+    /// <param name="maxDirections">Shared budget. A split costs two directions and a full reevaluation costs one.</param>
+    /// <param name="refinementTolerance">Optional tighter area target in the chosen sector only.</param>
+    /// <returns>The best fit found. Inspect <see cref="RelativeGap"/> when the tolerance matters.</returns>
+    public static CapsuleFit2D MinimumArea(ConvexPolygon2D polygon,
+        double relativeTolerance = DefaultTolerance, int maxDirections = DefaultDirectionLimit, double? refinementTolerance = null)
+    {
+        Ensure.RequireNotNull(polygon);
+        var vertices = polygon.Vertices;
+        Ensure.ThrowIfTooShort(vertices, 3, nameof(polygon));
+        var localTolerance = ValidateTolerances(relativeTolerance, maxDirections, refinementTolerance);
+        EnsureCounterClockwiseConvex(vertices, nameof(polygon));
+        var hull = vertices.ToArray();
+        return RunSearch(hull, hull, relativeTolerance, localTolerance, maxDirections, null);
+    }
+
     internal static CapsuleFit2D Fit(Vector2f[] points, double relativeTolerance, int maxDirections,
         double? refinementTolerance, Action<Vector2d, double, double>? observeSector = null)
     {
         Ensure.ThrowIfTooShort<Vector2f>(points, 1);
-        Ensure.InRange(relativeTolerance, 0d, 1d, bounds: RangeBounds.Open);
-        var localTolerance = Ensure.InRange(refinementTolerance ?? relativeTolerance, 0d, 1d,
-            nameof(refinementTolerance), bounds: RangeBounds.Open);
-        Ensure.Positive(maxDirections);
+        var localTolerance = ValidateTolerances(relativeTolerance, maxDirections, refinementTolerance);
         foreach (var point in points)
         {
             Ensure.Finite(point, nameof(points));
@@ -107,6 +124,59 @@ public readonly record struct CapsuleFit2D(
             return Enclose(points, hull[0], hull[^1], 0, 0);
         }
 
+        return RunSearch(hull, points, relativeTolerance, localTolerance, maxDirections, observeSector);
+    }
+
+    private static double ValidateTolerances(double relativeTolerance, int maxDirections, double? refinementTolerance)
+    {
+        Ensure.InRange(relativeTolerance, 0d, 1d, bounds: RangeBounds.Open);
+        var localTolerance = Ensure.InRange(refinementTolerance ?? relativeTolerance, 0d, 1d,
+            nameof(refinementTolerance), bounds: RangeBounds.Open);
+        Ensure.Positive(maxDirections);
+        return localTolerance;
+    }
+
+    private static void EnsureCounterClockwiseConvex(ReadOnlySpan<Vector2f> vertices, string paramName)
+    {
+        foreach (var vertex in vertices)
+        {
+            Ensure.Finite(vertex, paramName);
+        }
+
+        var count = vertices.Length;
+        var previousEdge = vertices[0].ToVector2d() - vertices[^1].ToVector2d();
+        var previousUpper = IsUpperHalf(previousEdge);
+        var wraps = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var next = vertices[i + 1 == count ? 0 : i + 1].ToVector2d();
+            var edge = next - vertices[i].ToVector2d();
+            var cross = previousEdge.Cross(edge);
+            if (edge == Vector2d.Zero || cross < 0 || (cross == 0 && previousEdge.Dot(edge) <= 0))
+            {
+                Ensure.ThrowInvalid("Polygon vertices must form a counter-clockwise convex perimeter.", paramName);
+            }
+
+            var upper = IsUpperHalf(edge);
+            if (!previousUpper && upper)
+            {
+                wraps++;
+            }
+            previousEdge = edge;
+            previousUpper = upper;
+        }
+
+        if (wraps != 1)
+        {
+            Ensure.ThrowInvalid("Polygon vertices must form a counter-clockwise convex perimeter.", paramName);
+        }
+
+        static bool IsUpperHalf(Vector2d edge) => edge.Y > 0 || (edge.Y == 0 && edge.X > 0);
+    }
+
+    private static CapsuleFit2D RunSearch(Vector2f[] hull, ReadOnlySpan<Vector2f> points, double relativeTolerance,
+        double localTolerance, int maxDirections, Action<Vector2d, double, double>? observeSector)
+    {
         var search = new Search(hull) { ObserveSector = observeSector };
         return search.Run(points, SearchTolerance(relativeTolerance),
             SearchTolerance(Math.Min(relativeTolerance, localTolerance)), maxDirections);
@@ -146,6 +216,8 @@ public readonly record struct CapsuleFit2D(
         private const double BoundPadding = 1e-13;
         private const double MinQ = 0.4;
         private const double MaxQ = 1;
+        // 6 * pi - 64 * sqrt(6) / 9, rounded down slightly for strictness.
+        private const double RadialCurvature = 1.430962195;
 
         private readonly record struct Sector(double From, double To,
             double FromUpper, double ToUpper, double CenterUpper = double.PositiveInfinity)
@@ -583,10 +655,11 @@ public readonly record struct CapsuleFit2D(
                 (lower - rotationLoss - BoundPadding >= _bestArea / (1 + phaseTolerance)
                     || upper <= lower * (1 + tolerance));
 
+            var curvature = RadialCurvature * halfSpan * halfSpan;
             if (phaseTolerance > 0 && _bestRadius > 0)
             {
                 var probeTolerance = _nearDisk ? Math.Max(radiusTolerance, Math.Min(0.01, 0.1 * relativeLoss)) : radiusTolerance;
-                (lower, upper) = ProbeRadius(direction, probeTolerance);
+                (lower, upper) = ProbeRadius(direction, probeTolerance, curvature);
                 if (Resolved(probeTolerance)) return (lower, upper);
             }
 
@@ -602,13 +675,13 @@ public readonly record struct CapsuleFit2D(
             {
                 // Even if two inexact samples give the wrong ordering, the discarded
                 // intervals still count toward the lower bound for this direction.
-                var bound = Math.Min(discarded, BracketLower(low, x, y, high));
+                var bound = Math.Min(discarded, BracketLower(low, x, y, high, curvature));
                 lower = Math.Max(lower, bound - BoundPadding);
                 if (step == 40 || Resolved(radiusTolerance)) return (lower, upper);
 
                 if (x.Upper <= y.Upper)
                 {
-                    discarded = Math.Min(discarded, Extrapolate(y, x, high.Q));
+                    discarded = Math.Min(discarded, Extrapolate(y, x, high.Q, curvature));
                     high = y;
                     y = x;
                     x = FitRadius(direction, high.Q - ratio * (high.Q - low.Q));
@@ -616,7 +689,7 @@ public readonly record struct CapsuleFit2D(
                 }
                 else
                 {
-                    discarded = Math.Min(discarded, Extrapolate(x, y, low.Q));
+                    discarded = Math.Min(discarded, Extrapolate(x, y, low.Q, curvature));
                     low = x;
                     x = y;
                     y = FitRadius(direction, low.Q + ratio * (high.Q - low.Q));
@@ -625,7 +698,7 @@ public readonly record struct CapsuleFit2D(
             }
         }
 
-        private (double Lower, double Upper) ProbeRadius(in Direction direction, double tolerance)
+        private (double Lower, double Upper) ProbeRadius(in Direction direction, double tolerance, double curvature)
         {
             // Smooth minima have quadratic error in q. Near a disk the objective can
             // have a corner, so try a smaller step proportional to the tolerance.
@@ -636,23 +709,41 @@ public readonly record struct CapsuleFit2D(
             var c = FitRadius(direction, Math.Min(MaxQ, center + step));
             var upper = Math.Min(b.Upper, Math.Min(a.Upper, c.Upper));
 
-            // Convexity excludes each tail only if the outer sample is provably
-            // worse than the center or already sits on the domain boundary.
-            if ((a.Q > MinQ && a.Lower < b.Upper * (1 + BoundPadding))
-                || (c.Q < MaxQ && c.Lower < b.Upper * (1 + BoundPadding)))
-            {
-                return (0, upper);
-            }
+            // Pad outer-tail inputs against rounding amplification across (a.Q - MinQ) / step.
+            const double tailPad = 1e-14;
+            var aPadded = a with { Lower = a.Lower * (1 - tailPad), Upper = a.Upper * (1 + tailPad) };
+            var bPadded = b with { Lower = b.Lower * (1 - tailPad), Upper = b.Upper * (1 + tailPad) };
+            var cPadded = c with { Lower = c.Lower * (1 - tailPad), Upper = c.Upper * (1 + tailPad) };
+            var leftTail = a.Q > MinQ
+                ? Math.Max(Extrapolate(aPadded, bPadded, MinQ, curvature), Extrapolate(aPadded, cPadded, MinQ, curvature))
+                : double.PositiveInfinity;
+            var rightTail = c.Q < MaxQ
+                ? Math.Max(ScaledLower(cPadded, new(MaxQ, 0, 0)),
+                    Math.Max(Extrapolate(cPadded, bPadded, MaxQ, curvature), Extrapolate(cPadded, aPadded, MaxQ, curvature)))
+                : double.PositiveInfinity;
 
-            var left = Math.Max(Extrapolate(b, c, a.Q), ScaledLower(a, b));
-            var right = Math.Max(Extrapolate(b, a, c.Q), ScaledLower(b, c));
-            return (Math.Max(0, Math.Min(left, right) - BoundPadding), upper);
+            var left = Math.Max(Extrapolate(b, c, a.Q, curvature), ScaledLower(a, b));
+            var right = Math.Max(Extrapolate(b, a, c.Q, curvature), ScaledLower(b, c));
+            var bound = Math.Min(Math.Min(left, right), Math.Min(leftTail, rightTail));
+            return (Math.Max(0, bound - BoundPadding), upper);
         }
 
-        // A secant extended from b through a bounds the interval from a to z below.
-        // Use the worst slope allowed by the samples' area intervals, in either direction.
-        private static double Extrapolate(Sample a, Sample b, double z) =>
-            a.Lower - Math.Max(0, b.Upper - a.Lower) * ((a.Q - z) / (b.Q - a.Q));
+        // A secant extended from b through a, plus strong-convexity curvature m = c * a² / q_max⁴,
+        // bounds the entire interval between a and z from below. Minimize that parabola over [0, tauMax].
+        private static double Extrapolate(Sample a, Sample b, double z, double curvature)
+        {
+            var delta = b.Q - a.Q;
+            if (delta == 0) return a.Lower;
+            var tauMax = (a.Q - z) / delta;
+            var maxQ = Math.Max(a.Q, Math.Max(b.Q, z));
+            var q2 = maxQ * maxQ;
+            var k = (curvature / (q2 * q2)) * (delta * delta);
+            var slope = Math.Max(0, b.Upper - a.Lower - 0.5 * k);
+            var drop = k * tauMax <= slope
+                ? tauMax * (slope - 0.5 * k * tauMax)
+                : 0.5 * (slope * slope) / k;
+            return a.Lower - drop;
+        }
 
         private static double ScaledLower(Sample low, Sample high)
         {
@@ -660,11 +751,11 @@ public readonly record struct CapsuleFit2D(
             return low.Lower * ratio * ratio;
         }
 
-        private static double BracketLower(Sample low, Sample x, Sample y, Sample high)
+        private static double BracketLower(Sample low, Sample x, Sample y, Sample high, double curvature)
         {
-            var left = Extrapolate(x, y, low.Q);
-            var right = Extrapolate(y, x, high.Q);
-            var middle = Math.Max(Extrapolate(x, low, y.Q), Extrapolate(y, high, x.Q));
+            var left = Extrapolate(x, y, low.Q, curvature);
+            var right = Extrapolate(y, x, high.Q, curvature);
+            var middle = Math.Max(Extrapolate(x, low, y.Q, curvature), Extrapolate(y, high, x.Q, curvature));
             return Math.Max(ScaledLower(low, high), Math.Min(middle, Math.Min(left, right)));
         }
 

@@ -1,5 +1,7 @@
 using App2d.Core.Geometry.Bounds;
 using App2d.Core.Geometry.Meshes;
+using App2d.Core.Geometry.Primitives.Operations;
+using App2d.Core.Geometry.Shapes;
 
 namespace App2d.Tests.Geometry;
 
@@ -32,6 +34,27 @@ public sealed class CapsuleFit2DTests
         AssertEncloses(fit, mesh.Vertices);
         Assert.Equal(CapsuleFit2D.MinimumArea(Rectangle), fit);
         Assert.Equal(CapsuleFit2D.MinimumArea(mesh.Vertices.ToArray().Reverse()), fit);
+        Assert.Equal(fit, CapsuleFit2D.MinimumArea(ConvexPolygon2D.Create(Rectangle)));
+    }
+
+    [Fact]
+    public void CounterClockwiseConvexPolygonSkipsHullAndMatchesPointFit()
+    {
+        foreach (var raw in new[] { Rectangle, Ring(7), [new(-2.4f, .35f), new(-1.8f, -.65f), new(.55f, -1.1f), new(2.25f, -.4f), new(2.1f, .5f), new(1.1f, .92f), new(-.95f, 1.2f), new(-2, 1.1f), default] })
+        {
+            var hull = PolygonGeometry2D.ConvexHull(raw);
+            var polygon = ConvexPolygon2D.Create(hull);
+            var fit = CapsuleFit2D.MinimumArea(polygon);
+            AssertEncloses(fit, raw);
+            Assert.Equal(CapsuleFit2D.MinimumArea(raw), fit);
+        }
+
+        // Cyclic vertex shifts and collinear boundary midpoints remain valid CCW convex perimeters.
+        var shiftedWithMidpoint = ConvexPolygon2D.Create([new(0, -1), new(2, -1), new(2, 1), new(-2, 1), new(-2, -1)]);
+        var shiftedFit = CapsuleFit2D.MinimumArea(shiftedWithMidpoint);
+        AssertEncloses(shiftedFit, Rectangle);
+        Assert.InRange(shiftedFit.RelativeGap, 0, 3e-7);
+        Assert.Equal(CapsuleFit2D.MinimumArea(Rectangle).Area, shiftedFit.Area, 5);
     }
 
     [Fact]
@@ -506,6 +529,38 @@ public sealed class CapsuleFit2DTests
         var fit = CapsuleFit2D.MinimumArea(Rectangle);
         Assert.Throws<ArgumentOutOfRangeException>(() => fit.ToCapsule(-1));
         Assert.Throws<ArgumentOutOfRangeException>(() => fit.ToCapsule(float.NaN));
+
+        var validPolygon = ConvexPolygon2D.Create(Rectangle);
+        Assert.Throws<ArgumentNullException>(() => CapsuleFit2D.MinimumArea((ConvexPolygon2D)null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CapsuleFit2D.MinimumArea(validPolygon, maxDirections: 0));
+        foreach (var invalid in new[] { 0d, 1d, -1d, double.NaN, double.PositiveInfinity })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => CapsuleFit2D.MinimumArea(validPolygon, invalid));
+            Assert.Throws<ArgumentOutOfRangeException>(() => CapsuleFit2D.MinimumArea(validPolygon, refinementTolerance: invalid));
+        }
+
+        // Clockwise winding and multi-revolution star polygons must be rejected so HullAreaLower stays sound.
+        var clockwise = ConvexPolygon2D.Create(Rectangle.AsEnumerable().Reverse());
+        Assert.Throws<ArgumentException>(() => CapsuleFit2D.MinimumArea(clockwise));
+        var pentagram = ConvexPolygon2D.Create(Enumerable.Range(0, 5).Select(i =>
+            new Vector2f(MathF.Cos(i * 2 * MathF.Tau / 5), MathF.Sin(i * 2 * MathF.Tau / 5))));
+        Assert.Throws<ArgumentException>(() => CapsuleFit2D.MinimumArea(pentagram));
+
+#pragma warning disable APP2D001 // Exercise unvalidated/deserialized ConvexPolygon2D values directly.
+        ConvexPolygon2D[] uncheckedInvalid =
+        [
+            new(),
+            new([Vector2f.Zero, Vector2f.UnitX]),
+            new([Vector2f.Zero, Vector2f.UnitX, new(0, float.NaN)]),
+            new([new(0, 0), new(2, 0), new(.5f, .5f), new(0, 2)]),
+            new([new(0, 0), new(1, 0), new(2, 0)]),
+            new([new(0, 0), new(2, 0), new(2, 0), new(0, 2)])
+        ];
+#pragma warning restore APP2D001
+        foreach (var bad in uncheckedInvalid)
+        {
+            Assert.ThrowsAny<ArgumentException>(() => CapsuleFit2D.MinimumArea(bad));
+        }
     }
 
     private static void AssertEncloses(CapsuleFit2D fit, ReadOnlySpan<Vector2f> points)
