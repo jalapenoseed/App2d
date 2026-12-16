@@ -1,15 +1,16 @@
-using App2d.Core.Animation;
 using App2d.Cast.Skeletons;
+using App2d.Core.Animation;
 using App2d.Core.Characters;
 using App2d.Core.Characters.Attachments;
 using App2d.Core.Collision;
 using App2d.Core.Geometry.Meshes;
+using App2d.Core.Geometry.Primitives;
 using App2d.Core.Geometry.Shapes;
+using App2d.Core.Kinematics;
 using App2d.Core.Mathematics.Transforms;
 using App2d.Core.Rendering;
 using System.Collections.Immutable;
-using App2d.Core.Kinematics;
-using static App2d.Core.Characters.Attachments.Paints;
+using static App2d.Core.Rendering.Paints;
 
 namespace App2d.Cast;
 
@@ -200,7 +201,7 @@ public static class PersonWardrobe
         }
         return IndexedMesh3D.Create(vertices, indices);
     }
-    // The sheath is cut to the sword's blade, a little wider and longer, so the blade put away in it is covered.
+
     private static readonly SimplePolygon2D SheathShape1 = Polygon(
         new(0.075f, -0.095f), new(0.9f, -0.095f), new(1.07f, 0.03f), new(0.97f, 0.095f), new(0.075f, 0.095f));
     private static readonly SimplePolygon2D SheathShape2 = Polygon(
@@ -208,12 +209,9 @@ public static class PersonWardrobe
         new(0.078f, 0.105f), new(0.07f, 0.097f), new(0.07f, -0.097f));
     private static readonly SimplePolygon2D SheathShape3 = Polygon(new(0.93f, -0.073f), new(1.07f, 0.03f), new(0.97f, 0.095f));
 
-    // A quiver is slung on the back, in the body's axes: its foot at the waist and its mouth leaning back past the shoulder,
-    // so what stands in it shows behind the head.
     private static readonly Vector2f QuiverFoot = new(-.2f, .12f), QuiverAlong = Vector2f.Normalize(new(-.24f, .6f));
     private static readonly Vector2f SpearQuiverFoot = new(-.16f, -.04f), SpearQuiverAlong = Vector2f.Normalize(new(-.34f, .6f));
 
-    /// <summary>A point of something slung along a line: <paramref name="x"/> along it from its foot and <paramref name="y"/> across it.</summary>
     private static Vector2f Slung(Vector2f foot, Vector2f along, float x, float y = 0) => foot + along * x + new Vector2f(along.Y, -along.X) * y;
 
     private static readonly IndexedMesh3D SpearMesh1 = IndexedMesh3D.Create([
@@ -247,9 +245,7 @@ public static class PersonWardrobe
     private static readonly SimplePolygon2D CopperGreaveShape = Polygon(
         new(0.0081f, 0.0725f), new(-0.0179f, 0.0482f), new(-0.0208f, 0.4086f), new(0.0052f, 0.4115f), new(0.0289f, 0.2781f));
 
-    /// <summary>The colours wild hair and a caveman's beard come in.</summary>
     public const string HairBrown = "#69402a", HairRusset = "#843f27";
-    /// <summary>The colours a hide wrap comes in.</summary>
     public const string HideOchre = "#d7a348", HideRusset = "#b97549";
 
     public static readonly Vector2f HammerTip = new(0.8f, 0f);
@@ -258,7 +254,7 @@ public static class PersonWardrobe
     public static readonly Vector2f SpearTip = new(1.38f, 0f);
     public static readonly Vector2f SpearSecondGrip = new(-0.3f, 0f);
     public static readonly Vector2f SwordTip = new(1.02f, 0.03f);
-    /// <summary>The middle of the rock: where it reaches, and where it leaves the hand from.</summary>
+    public static readonly Vector2f SwordGuard = new(0.07f, 0f);
     public static readonly Vector2f ThrowingRockTip = new(0f, 0.17f);
     public static readonly Vector2f WoodenClubTip = new(0.98f, 0f);
 
@@ -314,224 +310,211 @@ public static class PersonWardrobe
         foreach (var (key, create) in materials) resources.Register(key, create, source);
         RenderMaterial2D Mat(string key) => resources.Get<RenderMaterial2D>(key);
 
-        resources.Register("gear/boot", () => new CharacterPart("gear/boot",
-        [
-            new PartShape("boot/body", BootBody, Mat("gear/boot-leather"), -0.036f),
-            new PartShape("boot/sole", BootSole, Mat("gear/boot-sole"), -0.04f),
-            new PartShape("boot/cuff", BootCuff, Mat("gear/boot-cuff"), -0.04f),
-        ]), source);
+        resources.Register("gear/boot", () => new CharacterPart("gear/boot", RenderGraphic.Group(
+            RenderGraphic.Shape(BootBody, Mat("gear/boot-leather"), -0.036f, name: "boot/body"),
+            RenderGraphic.Shape(BootSole, Mat("gear/boot-sole"), -0.04f, name: "boot/sole"),
+            RenderGraphic.Shape(BootCuff, Mat("gear/boot-cuff"), -0.04f, name: "boot/cuff"))), source);
 
-        resources.Register("gear/sandal", () => new CharacterPart("gear/sandal",
-        [
-            new PartShape("sandal/sole", SandalSole, Mat("gear/sandal-sole"), -0.03f),
-            new PartShape("sandal/back-strap", SandalBackStrap, Mat("gear/sandal-strap"), -0.034f),
-            new PartShape("sandal/front-strap", SandalFrontStrap, Mat("gear/sandal-strap"), -0.034f),
-        ]), source);
+        resources.Register("gear/sandal", () => new CharacterPart("gear/sandal", RenderGraphic.Group(
+            RenderGraphic.Shape(SandalSole, Mat("gear/sandal-sole"), -0.03f, name: "sandal/sole"),
+            RenderGraphic.Shape(SandalBackStrap, Mat("gear/sandal-strap"), -0.034f, name: "sandal/back-strap"),
+            RenderGraphic.Shape(SandalFrontStrap, Mat("gear/sandal-strap"), -0.034f, name: "sandal/front-strap"))), source);
 
-        resources.Register("gear/copper-greaves", () => new CharacterPart("gear/copper-greaves",
-        [
-            new PartShape("copper-greaves/piece", CopperGreaveShape, Mat("metals/copper-flat")),
-        ]), source);
+        resources.Register("gear/copper-greaves", () => CharacterPart.FromShape(
+            "gear/copper-greaves", CopperGreaveShape, Mat("metals/copper-flat")), source);
 
-        resources.Register("gear/glove-leather", () => new CharacterPart("gear/glove-leather",
-        [
-            new PartShape("glove-leather/palm", Ellipse2D.Create(new(0.053f, 0.068f), new(0f, -0.018f)), Mat("gear/glove-russet"), -0.016f),
-            new PartShape("glove-leather/cuff", Rectangle2D.FromSize(0.114f, 0.032f, new(0f, 0.034f)), Mat("gear/glove-trim"), -0.018f),
-            new PartShape("glove-leather/stitch", Rectangle2D.FromSize(0.058f, 0.009f, new(0f, -0.012f)), Mat("gear/glove-stitch"), -0.02f),
-        ]), source);
+        resources.Register("gear/glove-leather", () => new CharacterPart("gear/glove-leather", RenderGraphic.Group(
+            RenderGraphic.Shape(Ellipse2D.Create(new(0.053f, 0.068f), new(0f, -0.018f)), Mat("gear/glove-russet"), -0.016f, name: "glove-leather/palm"),
+            RenderGraphic.Shape(Rectangle2D.FromSize(0.114f, 0.032f, new(0f, 0.034f)), Mat("gear/glove-trim"), -0.018f, name: "glove-leather/cuff"),
+            RenderGraphic.Shape(Rectangle2D.FromSize(0.058f, 0.009f, new(0f, -0.012f)), Mat("gear/glove-stitch"), -0.02f, name: "glove-leather/stitch"))), source);
 
-        resources.Register("gear/glove-steel", () => new CharacterPart("gear/glove-steel",
-        [
-            new PartShape("glove-steel/palm", Ellipse2D.Create(new(0.058f, 0.071f), new(0f, -0.018f)), Mat("gear/gauntlet-blue"), -0.016f),
-            new PartShape("glove-steel/cuff", Rectangle2D.FromSize(0.124f, 0.055f, new(0f, 0.045f)), Mat("gear/gauntlet-cuff"), -0.018f),
-            new PartShape("glove-steel/plate", Rectangle2D.FromSize(0.073f, 0.018f, new(0f, -0.014f)), Mat("gear/gauntlet-plate"), -0.02f),
-        ]), source);
+        resources.Register("gear/glove-steel", () => new CharacterPart("gear/glove-steel", RenderGraphic.Group(
+            RenderGraphic.Shape(Ellipse2D.Create(new(0.058f, 0.071f), new(0f, -0.018f)), Mat("gear/gauntlet-blue"), -0.016f, name: "glove-steel/palm"),
+            RenderGraphic.Shape(Rectangle2D.FromSize(0.124f, 0.055f, new(0f, 0.045f)), Mat("gear/gauntlet-cuff"), -0.018f, name: "glove-steel/cuff"),
+            RenderGraphic.Shape(Rectangle2D.FromSize(0.073f, 0.018f, new(0f, -0.014f)), Mat("gear/gauntlet-plate"), -0.02f, name: "glove-steel/plate"))), source);
 
-        resources.Register("gear/hair-short", () => new CharacterPart("gear/hair-short",
-        [
-            new PartShape("hair-short/back", HairShortBackLock, Mat("hair/chestnut"), -0.095f),
-            new PartShape("hair-short/top", HairShortTop, Mat("hair/chestnut"), -0.15f),
-        ]), source);
+        resources.Register("gear/hair-short", () => new CharacterPart("gear/hair-short", RenderGraphic.Group(
+            RenderGraphic.Shape(HairShortBackLock, Mat("hair/chestnut"), -0.095f, name: "hair-short/back"),
+            RenderGraphic.Shape(HairShortTop, Mat("hair/chestnut"), -0.15f, name: "hair-short/top"))), source);
 
-        resources.Register("gear/hair-short-back", () => new CharacterPart("gear/hair-short-back",
-        [
-            new PartShape("hair-short-back", HairShortBackShape, Mat("hair/chestnut"), -0.15f),
-        ]), source);
+        resources.Register("gear/hair-short-back", () => CharacterPart.FromShape(
+            "gear/hair-short-back", HairShortBackShape, Mat("hair/chestnut"), -0.15f), source);
 
-        resources.Register("props/rock-thrower-bag", () => new CharacterPart("props/rock-thrower-bag",
-        [
-            new PartShape("rock-thrower-bag/pouch", RockThrowerPouch, Mat("props/hide-pouch"), 0.12f),
-            new PartShape("rock-thrower-bag/strap", RockThrowerStrap, Mat("props/teal-strap"), 0.116f),
-        ]), source);
+        resources.Register("props/rock-thrower-bag", () => new CharacterPart("props/rock-thrower-bag", RenderGraphic.Group(
+            RenderGraphic.Shape(RockThrowerPouch, Mat("props/hide-pouch"), 0.12f, name: "rock-thrower-bag/pouch"),
+            RenderGraphic.Shape(RockThrowerStrap, Mat("props/teal-strap"), 0.116f, name: "rock-thrower-bag/strap"))), source);
 
-        // The bow's quiver: a tube on the back with three arrows standing out of its mouth, behind the body like the bag.
         resources.Register("props/quiver", () =>
         {
             Vector2f At(float x, float y = 0) => Slung(QuiverFoot, QuiverAlong, x, y);
-            var pieces = ImmutableArray.CreateBuilder<PartPiece>();
-            pieces.Add(new PartShape("quiver/body", Polygon(At(0, -.06f), At(0, .06f), At(.62f, .075f), At(.62f, -.075f)), Mat("props/quiver-leather"), 0.12f));
-            pieces.Add(new PartShape("quiver/rim", Polygon(At(.56f, -.082f), At(.56f, .082f), At(.63f, .082f), At(.63f, -.082f)), Mat("props/quiver-rim"), 0.119f));
-            pieces.Add(new PartShape("quiver/strap", RockThrowerStrap, Mat("props/quiver-leather"), 0.116f));
+            var graphics = new List<RenderGraphic>
+            {
+                RenderGraphic.Shape(Polygon(At(0, -.06f), At(0, .06f), At(.62f, .075f), At(.62f, -.075f)), Mat("props/quiver-leather"), 0.12f, name: "quiver/body"),
+                RenderGraphic.Shape(Polygon(At(.56f, -.082f), At(.56f, .082f), At(.63f, .082f), At(.63f, -.082f)), Mat("props/quiver-rim"), 0.119f, name: "quiver/rim"),
+                RenderGraphic.Shape(RockThrowerStrap, Mat("props/quiver-leather"), 0.116f, name: "quiver/strap"),
+            };
             for (var i = 0; i < 3; i++)
             {
                 float across = (i - 1) * .04f, end = .84f + i * .03f;
-                pieces.Add(new PartPath($"quiver/arrow-{i}", [At(.5f, across), At(end, across)], Mat("props/arrow-shaft"), 0.122f));
-                pieces.Add(new PartPath($"quiver/fletching-{i}", [At(end - .13f, across), At(end - .02f, across)], Mat("props/arrow-fletch"), 0.1215f));
+                graphics.Add(RenderGraphic.Path([At(.5f, across), At(end, across)], Mat("props/arrow-shaft"), 0.122f, name: $"quiver/arrow-{i}"));
+                graphics.Add(RenderGraphic.Path([At(end - .13f, across), At(end - .02f, across)], Mat("props/arrow-fletch"), 0.1215f, name: $"quiver/fletching-{i}"));
             }
-            return new CharacterPart("props/quiver", pieces.ToImmutable());
+            return new CharacterPart("props/quiver", RenderGraphic.Group([.. graphics]));
         }, source);
 
-        // The thrower's quiver: a wider tube with two more short spears standing in it, points up.
         resources.Register("props/spear-quiver", () =>
         {
             Vector2f At(float x, float y = 0) => Slung(SpearQuiverFoot, SpearQuiverAlong, x, y);
-            var pieces = ImmutableArray.CreateBuilder<PartPiece>();
-            pieces.Add(new PartShape("spear-quiver/body", Polygon(At(0, -.08f), At(0, .08f), At(.5f, .095f), At(.5f, -.095f)), Mat("props/quiver-leather"), 0.12f));
-            pieces.Add(new PartShape("spear-quiver/rim", Polygon(At(.44f, -.102f), At(.44f, .102f), At(.51f, .102f), At(.51f, -.102f)), Mat("props/quiver-rim"), 0.119f));
-            pieces.Add(new PartShape("spear-quiver/strap", RockThrowerStrap, Mat("props/quiver-leather"), 0.116f));
+            var graphics = new List<RenderGraphic>
+            {
+                RenderGraphic.Shape(Polygon(At(0, -.08f), At(0, .08f), At(.5f, .095f), At(.5f, -.095f)), Mat("props/quiver-leather"), 0.12f, name: "spear-quiver/body"),
+                RenderGraphic.Shape(Polygon(At(.44f, -.102f), At(.44f, .102f), At(.51f, .102f), At(.51f, -.102f)), Mat("props/quiver-rim"), 0.119f, name: "spear-quiver/rim"),
+                RenderGraphic.Shape(RockThrowerStrap, Mat("props/quiver-leather"), 0.116f, name: "spear-quiver/strap"),
+            };
             for (var i = 0; i < 2; i++)
             {
                 float across = i == 0 ? -.04f : .045f, neck = .94f - i * .14f;
-                pieces.Add(new PartPath($"spear-quiver/shaft-{i}", [At(.08f, across), At(neck + .05f, across)], Mat("weapons/short-spear-shaft"), 0.123f));
-                pieces.Add(new PartShape($"spear-quiver/head-{i}", Polygon(At(neck, across), At(neck + .07f, across - .09f), At(neck + .29f, across), At(neck + .07f, across + .09f)), Mat("weapons/short-spear-head"), 0.122f));
+                graphics.Add(RenderGraphic.Path([At(.08f, across), At(neck + .05f, across)], Mat("weapons/short-spear-shaft"), 0.123f, name: $"spear-quiver/shaft-{i}"));
+                graphics.Add(RenderGraphic.Shape(Polygon(At(neck, across), At(neck + .07f, across - .09f), At(neck + .29f, across), At(neck + .07f, across + .09f)), Mat("weapons/short-spear-head"), 0.122f, name: $"spear-quiver/head-{i}"));
             }
-            return new CharacterPart("props/spear-quiver", pieces.ToImmutable());
+            return new CharacterPart("props/spear-quiver", RenderGraphic.Group([.. graphics]));
         }, source);
 
-        resources.Register("shields/scavenged-shell", () => new CharacterPart("shields/scavenged-shell",
-        [
-            new PartSolid("scavenged-shell/back", ScavengedShellBackSolid, Mat("gear/boot-sole"), -0.06f),
-            new PartSolid("scavenged-shell/rim", ScavengedShellRimSolid, Mat("shields/shell-rim"), -0.06f)
-            {
-                Collision = CollisionMask.Guard,
-                Silhouette = ScavengedShellGuardSilhouette
-            },
-            new PartSolid("scavenged-shell/dome", ScavengedShellDomeSolid, Mat("shields/shell-dome"), -0.06f),
-            new PartSolid("scavenged-shell/lower-scute", ScavengedShellLowerScuteSolid, Mat("shields/shell-scute"), -0.06f),
-            new PartSolid("scavenged-shell/mid-scute", ScavengedShellMidScuteSolid, Mat("shields/shell-scute"), -0.06f),
-            new PartSolid("scavenged-shell/upper-scute", ScavengedShellUpperScuteSolid, Mat("shields/shell-scute"), -0.06f),
-        ])
+        resources.Register("shields/scavenged-shell", () =>
         {
-            Colliders = [PartCollider.FromPiece("shell-bash", CollisionMask.Attack, "scavenged-shell/rim", new(0.28f, 0f))]
+            var guardCollider = PartCollider.Of("scavenged-shell/rim", CollisionMask.Guard, ScavengedShellGuardSilhouette);
+            var bashCollider = new PartCollider("shell-bash", CollisionMask.Attack, guardCollider.Shape, new(0.28f, 0f));
+            return new CharacterPart("shields/scavenged-shell", RenderGraphic.Group(
+                RenderGraphic.Solid(ScavengedShellBackSolid, Mat("gear/boot-sole"), -0.06f, name: "scavenged-shell/back"),
+                RenderGraphic.Solid(ScavengedShellRimSolid, Mat("shields/shell-rim"), -0.06f, name: "scavenged-shell/rim"),
+                RenderGraphic.Solid(ScavengedShellDomeSolid, Mat("shields/shell-dome"), -0.06f, name: "scavenged-shell/dome"),
+                RenderGraphic.Solid(ScavengedShellLowerScuteSolid, Mat("shields/shell-scute"), -0.06f, name: "scavenged-shell/lower-scute"),
+                RenderGraphic.Solid(ScavengedShellMidScuteSolid, Mat("shields/shell-scute"), -0.06f, name: "scavenged-shell/mid-scute"),
+                RenderGraphic.Solid(ScavengedShellUpperScuteSolid, Mat("shields/shell-scute"), -0.06f, name: "scavenged-shell/upper-scute")))
+            {
+                Colliders = [guardCollider, bashCollider]
+            };
         }, source);
 
-        resources.Register("props/sheath", () => new CharacterPart("props/sheath",
-        [
-            new PartShape("sheath/mesh-1", SheathShape1, Mat("props/sheath-body")) { Thickness = 0.064f },
-            new PartShape("sheath/mesh-2", SheathShape2, Mat("props/sheath-brass")) { Thickness = 0.078f },
-            new PartShape("sheath/mesh-3", SheathShape3, Mat("props/sheath-brass")) { Thickness = 0.067f },
-        ]) { Tip = SheathTip }, source);
+        resources.Register("props/sheath", () => new CharacterPart("props/sheath", RenderGraphic.Group(
+            RenderGraphic.Extrude(SheathShape1, Mat("props/sheath-body"), 0.064f, name: "sheath/mesh-1"),
+            RenderGraphic.Extrude(SheathShape2, Mat("props/sheath-brass"), 0.078f, name: "sheath/mesh-2"),
+            RenderGraphic.Extrude(SheathShape3, Mat("props/sheath-brass"), 0.067f, name: "sheath/mesh-3")))
+        { Tip = SheathTip }, source);
 
-        resources.Register("weapons/sword", () => new CharacterPart("weapons/sword",
-        [
-            new PartShape("sword/mesh-1", SwordGuardShape, Mat("weapons/sword-guard")) { Thickness = 0.06f },
-            new PartShape("sword/mesh-2", SwordBladeShape, Mat("weapons/sword-blade")) { Thickness = 0.03f, Collision = CollisionMask.Attack },
-            new PartPath("sword/shape-1", [new(-0.055f, 0f), new(0.025f, 0f)], Mat("weapons/sword-grip")),
-        ]) { Tip = SwordTip }, source);
+        resources.Register("weapons/sword", () => new CharacterPart("weapons/sword", RenderGraphic.Group(
+            RenderGraphic.Extrude(SwordGuardShape, Mat("weapons/sword-guard"), 0.06f, name: "sword/mesh-1"),
+            RenderGraphic.Extrude(SwordBladeShape, Mat("weapons/sword-blade"), 0.03f, name: "sword/mesh-2"),
+            RenderGraphic.Path([new(-0.055f, 0f), new(0.025f, 0f)], Mat("weapons/sword-grip"), name: "sword/shape-1")))
+        {
+            Colliders = [PartCollider.Of("sword/mesh-2", CollisionMask.Attack, SwordBladeShape)],
+            Guard = SwordGuard,
+            Tip = SwordTip
+        }, source);
 
-        resources.Register("weapons/hammer", () => new CharacterPart("weapons/hammer",
-        [
-            new PartShape("hammer/mesh-1", HammerShape1, Mat("weapons/hammer-haft")) { Thickness = 0.049f },
-            new PartShape("hammer/mesh-2", HammerShape2, Mat("weapons/hammer-grip")) { Thickness = 0.066f },
-            new PartShape("hammer/mesh-3", HammerShape3, Mat("weapons/hammer-collar")) { Thickness = 0.075f },
-            new PartShape("hammer/mesh-4", HammerShape4, Mat("weapons/hammer-block")) { Thickness = 0.235f, Collision = CollisionMask.Attack },
-            new PartShape("hammer/mesh-5", HammerShape5, Mat("weapons/hammer-face")) { Thickness = 0.25f },
-            new PartShape("hammer/mesh-6", HammerShape6, Mat("weapons/hammer-face")) { Thickness = 0.25f },
-            new PartShape("hammer/mesh-7", HammerShape7, Mat("weapons/hammer-band")) { Thickness = 0.247f },
-        ]) { Tip = HammerTip }, source);
+        resources.Register("weapons/hammer", () => new CharacterPart("weapons/hammer", RenderGraphic.Group(
+            RenderGraphic.Extrude(HammerShape1, Mat("weapons/hammer-haft"), 0.049f, name: "hammer/mesh-1"),
+            RenderGraphic.Extrude(HammerShape2, Mat("weapons/hammer-grip"), 0.066f, name: "hammer/mesh-2"),
+            RenderGraphic.Extrude(HammerShape3, Mat("weapons/hammer-collar"), 0.075f, name: "hammer/mesh-3"),
+            RenderGraphic.Extrude(HammerShape4, Mat("weapons/hammer-block"), 0.235f, name: "hammer/mesh-4"),
+            RenderGraphic.Extrude(HammerShape5, Mat("weapons/hammer-face"), 0.25f, name: "hammer/mesh-5"),
+            RenderGraphic.Extrude(HammerShape6, Mat("weapons/hammer-face"), 0.25f, name: "hammer/mesh-6"),
+            RenderGraphic.Extrude(HammerShape7, Mat("weapons/hammer-band"), 0.247f, name: "hammer/mesh-7")))
+        {
+            Colliders = [PartCollider.Of("hammer/mesh-4", CollisionMask.Attack, HammerShape4)],
+            Tip = HammerTip
+        }, source);
 
-        resources.Register("weapons/short-spear", () => new CharacterPart("weapons/short-spear",
-        [
-            new PartPath("short-spear/shaft", [new(-.43f, 0), new(.65f, 0)], Mat("weapons/short-spear-shaft")),
-            new PartShape("short-spear/head", ShortSpearHeadShape, Mat("weapons/short-spear-head")) { Thickness = .035f, Collision = CollisionMask.Attack },
-        ]) { Tip = new(.85f, 0) }, source);
+        resources.Register("weapons/short-spear", () => new CharacterPart("weapons/short-spear", RenderGraphic.Group(
+            RenderGraphic.Path([new(-.43f, 0), new(.65f, 0)], Mat("weapons/short-spear-shaft"), name: "short-spear/shaft"),
+            RenderGraphic.Extrude(ShortSpearHeadShape, Mat("weapons/short-spear-head"), .035f, name: "short-spear/head")))
+        {
+            Colliders = [PartCollider.Of("short-spear/head", CollisionMask.Attack, ShortSpearHeadShape)],
+            Tip = new(.85f, 0)
+        }, source);
 
-        resources.Register("weapons/axe", () => new CharacterPart("weapons/axe",
-        [
-            new PartPath("axe/haft", [new(-.22f, -.02f), new(.88f, 0)], Mat("weapons/axe-haft")),
-            new PartShape("axe/head", AxeHeadShape, Mat("weapons/axe-head")) { Thickness = .05f, Collision = CollisionMask.Attack },
-        ]) { Tip = new(.96f, 0) }, source);
+        resources.Register("weapons/axe", () => new CharacterPart("weapons/axe", RenderGraphic.Group(
+            RenderGraphic.Path([new(-.22f, -.02f), new(.88f, 0)], Mat("weapons/axe-haft"), name: "axe/haft"),
+            RenderGraphic.Extrude(AxeHeadShape, Mat("weapons/axe-head"), .05f, name: "axe/head")))
+        {
+            Colliders = [PartCollider.Of("axe/head", CollisionMask.Attack, AxeHeadShape)],
+            Tip = new(.96f, 0)
+        }, source);
 
-        resources.Register("weapons/spear", () => new CharacterPart("weapons/spear",
-        [
-            new PartSolid("spear/mesh-1", SpearMesh1, Mat("weapons/spear-shaft")),
-            new PartSolid("spear/mesh-2", SpearMesh2, Mat("weapons/spear-butt")),
-            new PartSolid("spear/mesh-3", SpearMesh3, Mat("weapons/spear-collar")),
-            new PartSolid("spear/mesh-4", SpearMesh4, Mat("weapons/spear-point"))
-            {
-                Collision = CollisionMask.Attack,
-                Silhouette = Triangle2D.Create(new(0.45f, -0.076f), new(1.38f, 0f), new(0.45f, 0.076f))
-            },
-        ])
+        resources.Register("weapons/spear", () => new CharacterPart("weapons/spear", RenderGraphic.Group(
+            RenderGraphic.Solid(SpearMesh1, Mat("weapons/spear-shaft"), name: "spear/mesh-1"),
+            RenderGraphic.Solid(SpearMesh2, Mat("weapons/spear-butt"), name: "spear/mesh-2"),
+            RenderGraphic.Solid(SpearMesh3, Mat("weapons/spear-collar"), name: "spear/mesh-3"),
+            RenderGraphic.Solid(SpearMesh4, Mat("weapons/spear-point"), name: "spear/mesh-4")))
         {
             Tip = SpearTip,
-            Colliders = [new("reach", CollisionMask.Trigger, Circle2D.Create(.35f), SpearTip)]
+            Colliders =
+            [
+                PartCollider.Of("spear/mesh-4", CollisionMask.Attack, Triangle2D.Create(new(0.45f, -0.076f), new(1.38f, 0f), new(0.45f, 0.076f))),
+                PartCollider.Of("reach", CollisionMask.Trigger, Circle2D.Create(.35f), SpearTip)
+            ]
         }, source);
 
-        resources.Register("weapons/throwing-rock", () => new CharacterPart("weapons/throwing-rock",
-        [
-            new PartShape("throwing-rock", ThrowingRockShape, Mat("weapons/flint-rock"), -0.31f),
-        ]) { Tip = ThrowingRockTip, LaunchPoint = ThrowingRockTip }, source);
+        resources.Register("weapons/throwing-rock", () => CharacterPart.FromShape(
+            "throwing-rock", ThrowingRockShape, Mat("weapons/flint-rock"), -0.31f) with
+        {
+            Tip = ThrowingRockTip,
+            LaunchPoint = ThrowingRockTip
+        }, source);
 
-        resources.Register("weapons/wooden-club", () => new CharacterPart("weapons/wooden-club",
-        [
-            new PartShape("wooden-club/mesh-1", WoodenClubShape, Mat("weapons/oak-club")) { Thickness = 0.09f, Collision = CollisionMask.Attack },
-        ]) { Tip = WoodenClubTip }, source);
+        resources.Register("weapons/wooden-club", () => CharacterPart.FromShape(
+            "weapons/wooden-club", WoodenClubShape, Mat("weapons/oak-club"), thickness: 0.09f, collision: CollisionMask.Attack) with
+        {
+            Tip = WoodenClubTip
+        }, source);
     }
 
-    private static ImmutableArray<Attachment> BindPart(string key, MountId mount, float layer = 0, Similarity2D? localTransform = null) =>
+    private static Attachment BindPart(string key, MountId mount, float layer = 0, Similarity2D? localTransform = null) =>
         GameResources.Shared.Get<CharacterPart>(key).Bind(mount, layer, localTransform);
 
-    /// <summary>A short leather boot. The same boot goes on either foot.</summary>
-    public static ImmutableArray<Attachment> Boot(MountId mount, float layer = 0) => BindPart("gear/boot", mount, layer);
+    public static Attachment Boot(MountId mount, float layer = 0) => BindPart("gear/boot", mount, layer);
 
-    /// <summary>A caveman's ragged beard, in a hair colour. The large one is a tenth bigger.</summary>
-    public static ImmutableArray<Attachment> CavemanBeard(MountId mount, string color, bool large = false, float layer = 0) =>
-    [
-        new MountedShape("caveman-beard", mount, large ? CavemanBeardLarge : CavemanBeardSmall, Paint(color, 0.045f), layer - 0.16f),
-    ];
+    public static Attachment CavemanBeard(MountId mount, string color, bool large = false, float layer = 0) =>
+        Attachment.Shape("caveman-beard", mount, large ? CavemanBeardLarge : CavemanBeardSmall, Paint(color, 0.045f), layer - 0.16f);
 
-    /// <summary>Wild hair in two ragged pieces, one round the head and one on top, in a hair colour. The large one is a tenth bigger.</summary>
-    public static ImmutableArray<Attachment> WildHair(MountId mount, string color, bool large = false, float layer = 0) =>
-    [
-        new MountedShape("wild-hair/lower", mount, large ? WildHairLowerLarge : WildHairLowerSmall, Paint(color, 0.045f), layer - 0.095f),
-        new MountedShape("wild-hair/upper", mount, large ? WildHairUpperLarge : WildHairUpperSmall, Paint(color, 0.045f), layer - 0.15f),
-    ];
+    public static Attachment WildHair(MountId mount, string color, bool large = false, float layer = 0) =>
+        Attachment.Graphic("wild-hair", mount, RenderGraphic.Group(
+            RenderGraphic.Shape(large ? WildHairLowerLarge : WildHairLowerSmall, Paint(color, 0.045f), -0.095f, name: "wild-hair/lower"),
+            RenderGraphic.Shape(large ? WildHairUpperLarge : WildHairUpperSmall, Paint(color, 0.045f), -0.15f, name: "wild-hair/upper")), layer);
 
-    /// <summary>A ragged hide wrapped round the body, in a hide colour, with a darker belt and two spots. The wide one fits a broad build.</summary>
-    public static ImmutableArray<Attachment> HideWrap(MountId mount, string color, bool wide = false, float layer = 0)
+    public static Attachment HideWrap(MountId mount, string color, bool wide = false, float layer = 0)
     {
         var wrapLayer = layer - (wide ? 0.18f : 0.13f);
-        return
-        [
-            new MountedShape("hide-wrap/body", mount, wide ? HideWrapBodyWide : HideWrapBody, Paint(color, 0.045f), wrapLayer)
-            {
-                Effects = [new ClippedMarkingsEffect(wide ? HideWrapSpotsWide : HideWrapSpots)],
-            },
-            new MountedShape("hide-wrap/belt", mount, wide ? HideWrapBeltWide : HideWrapBelt, Paint("#705039", 0.045f), wrapLayer - 0.004f),
-        ];
+        return Attachment.Graphic("hide-wrap", mount, RenderGraphic.Group(
+            RenderGraphic.Shape(wide ? HideWrapBodyWide : HideWrapBody, Paint(color, 0.045f), 0f,
+                effects: [new ClippedMarkingsEffect(wide ? HideWrapSpotsWide : HideWrapSpots)], name: "hide-wrap/body"),
+            RenderGraphic.Shape(wide ? HideWrapBeltWide : HideWrapBelt, Paint("#705039", 0.045f), -0.004f, name: "hide-wrap/belt")), wrapLayer);
     }
 
-    /// <summary>A copper greave for the left shin; flip it for the right.</summary>
-    public static ImmutableArray<Attachment> CopperGreaves(MountId mount, float layer = 0, Similarity2D? localTransform = null) =>
+    public static Attachment CopperGreaves(MountId mount, float layer = 0, Similarity2D? localTransform = null) =>
         BindPart("gear/copper-greaves", mount, layer, localTransform);
-    public static ImmutableArray<Attachment> GloveLeather(MountId mount, float layer = 0) => BindPart("gear/glove-leather", mount, layer);
-    public static ImmutableArray<Attachment> GloveSteel(MountId mount, float layer = 0) => BindPart("gear/glove-steel", mount, layer);
-    public static ImmutableArray<Attachment> HairShort(MountId mount, float layer = 0) => BindPart("gear/hair-short", mount, layer);
-    public static ImmutableArray<Attachment> HairShortBack(MountId mount, float layer = 0) => BindPart("gear/hair-short-back", mount, layer);
-    public static ImmutableArray<Attachment> Hammer(MountId mount, float layer = 0) => BindPart("weapons/hammer", mount, layer);
-    public static ImmutableArray<Attachment> Falchion(MountId mount) => FalchionAssets.Bind(mount);
-    public static ImmutableArray<Attachment> ShortSpear(MountId mount) => BindPart("weapons/short-spear", mount);
-    public static ImmutableArray<Attachment> Axe(MountId mount) => BindPart("weapons/axe", mount);
-    public static ImmutableArray<Attachment> Bow(MountId mount) => Bow(mount, 0, false);
+    public static Attachment GloveLeather(MountId mount, float layer = 0) => BindPart("gear/glove-leather", mount, layer);
+    public static Attachment GloveSteel(MountId mount, float layer = 0) => BindPart("gear/glove-steel", mount, layer);
+    public static Attachment HairShort(MountId mount, float layer = 0) => BindPart("gear/hair-short", mount, layer);
+    public static Attachment HairShortBack(MountId mount, float layer = 0) => BindPart("gear/hair-short-back", mount, layer);
+    public static Attachment Hammer(MountId mount, float layer = 0) => BindPart("weapons/hammer", mount, layer);
+    public static Attachment Falchion(MountId mount) => FalchionAssets.Bind(mount);
+    public static Attachment ShortSpear(MountId mount) => BindPart("weapons/short-spear", mount);
+    public static Attachment Axe(MountId mount) => BindPart("weapons/axe", mount);
+    public static Attachment Bow(MountId mount, float scale = 1) =>
+        Attachment.Graphic("bow", mount, BowGraphic(scale), stateSlot: "bow");
 
-    // The same ordered stages drive both the clip keys and the prebuilt art on any mount.
     private static readonly string[] BowStages =
         ["nocked", "1/8", "1/4", "3/8", "half", "5/8", "3/4", "7/8", "full"];
 
+    private static readonly RenderMaterial2D BowStringPaint = Paint("#ece3cd", .008f, stroke: .014f);
+    private static readonly RenderMaterial2D BowLimbPaint = Paint("#c18b53", .014f, stroke: .055f);
+    private static readonly RenderMaterial2D BowGripPaint = Paint("#634539", .016f, stroke: .075f);
+    private static readonly RenderMaterial2D BowArrowPaint = Paint("#dbc69d", .018f, stroke: .026f);
+    private static readonly Rect2f BowBounds = Rect2f.Create(new(-.65f, -.66f), new(.66f, .66f));
+
     internal static AttachmentStateTrack BowDraw(float duration, bool release)
     {
-        // Give every stage a full interval, including the nocked arrow during the blend into a draw.
         var count = BowStages.Length;
         var keys = new Key<string>[release ? count + 1 : count];
         for (var i = 0; i < count; i++) keys[i] = new(duration * i / count, BowStages[i]);
@@ -539,64 +522,60 @@ public static class PersonWardrobe
         return new("bow", Track.Held<string>(keys));
     }
 
-    public static Worn WearBow(MountId mount, float scale = 1)
+    public static (float Draw, bool Nocked) ParseBowState(string? state)
     {
-        var rest = Bow(mount, 0, false, scale);
-        var states = ImmutableDictionary.CreateBuilder<string, AttachmentState>();
-        states.Add("rest", new(rest));
+        if (string.IsNullOrEmpty(state) || state == "rest") return (0f, false);
         for (var i = 0; i < BowStages.Length; i++)
         {
-            var draw = (float)i / (BowStages.Length - 1);
-            states.Add(BowStages[i], new(Bow(mount, draw, true, scale)));
+            if (BowStages[i] == state) return ((float)i / (BowStages.Length - 1), true);
         }
-        return new("bow", mount, rest, ArrowRest * scale) { Animation = new("rest", states.ToImmutable()) };
+        return (0f, false);
     }
 
-    public static ImmutableArray<Attachment> Bow(MountId mount, float draw, bool nocked, float scale = 1)
+    public static RenderGraphic BowGraphic(float scale = 1)
     {
-        var placement = Similarity2D.FromScale(scale);
-        MountedPath Path(string name, ImmutableArray<Vector2f> points, RenderMaterial2D material) =>
-            new(name, mount, points, material) { LocalTransform = placement };
-
-        Vector2f upper = new(-.17f, .62f), lower = new(-.17f, -.62f);
-        var nock = new Vector2f(-.17f - .42f * draw, ArrowRest.Y);
-        ImmutableArray<Attachment> bow =
-        [
-            Path("bow/string", [upper, nock, lower], Paint("#ece3cd", .008f, stroke: .014f)),
-            Path("bow/limbs", [lower, new(-.04f, -.46f), new(.035f, -.21f), default,
-                new(.035f, .21f), new(-.04f, .46f), upper], Paint("#c18b53", .014f, stroke: .055f)),
-            Path("bow/grip", [new(0, -.1f), new(0, .1f)], Paint("#634539", .016f, stroke: .075f))
-        ];
-        if (nocked)
-        {
-            bow = bow.Add(Path("bow/nocked-arrow", [nock, nock + new Vector2f(.8f, 0)],
-                Paint("#dbc69d", .018f, stroke: .026f)));
-        }
-
-        return bow;
+        var graphic = RenderGraphic.Dynamic(
+            BowBounds,
+            static (LayeredMesh mesh, Frame3D placement, float layer, in RenderContext context) =>
+            {
+                var (draw, nocked) = ParseBowState(context.State);
+                Vector2f upper = new(-.17f, .62f), lower = new(-.17f, -.62f);
+                var nock = new Vector2f(-.17f - .42f * draw, ArrowRest.Y);
+                ReadOnlySpan<Vector2f> stringPts = [upper, nock, lower];
+                ReadOnlySpan<Vector2f> limbPts = [lower, new(-.04f, -.46f), new(.035f, -.21f), default, new(.035f, .21f), new(-.04f, .46f), upper];
+                ReadOnlySpan<Vector2f> gripPts = [new(0, -.1f), new(0, .1f)];
+                RenderGraphic.PaintStroke(mesh, stringPts, placement, BowStringPaint, layer);
+                RenderGraphic.PaintStroke(mesh, limbPts, placement, BowLimbPaint, layer);
+                RenderGraphic.PaintStroke(mesh, gripPts, placement, BowGripPaint, layer);
+                if (nocked)
+                {
+                    ReadOnlySpan<Vector2f> arrowPts = [nock, nock + new Vector2f(.8f, 0)];
+                    RenderGraphic.PaintStroke(mesh, arrowPts, placement, BowArrowPaint, layer);
+                }
+            },
+            hasState: static state => state is "" or "rest" || Array.IndexOf(BowStages, state) >= 0,
+            name: "bow");
+        return scale == 1 ? graphic : graphic.Transformed(Similarity2D.FromScale(scale));
     }
 
-    public static ImmutableArray<Attachment> RockThrowerBag(MountId mount, float layer = 0) => BindPart("props/rock-thrower-bag", mount, layer);
-    public static ImmutableArray<Attachment> Sandal(MountId mount, float layer = 0) => BindPart("gear/sandal", mount, layer);
-    public static ImmutableArray<Attachment> ScavengedShell(MountId mount, float layer = 0) => BindPart("shields/scavenged-shell", mount, layer);
-    public static ImmutableArray<Attachment> Sheath(MountId mount, float layer = 0) => BindPart("props/sheath", mount, layer);
-    public static ImmutableArray<Attachment> Spear(MountId mount, float layer = 0) => BindPart("weapons/spear", mount, layer);
-    public static ImmutableArray<Attachment> Sword(MountId mount, float layer = 0) => BindPart("weapons/sword", mount, layer);
-    public static ImmutableArray<Attachment> ThrowingRock(MountId mount, float layer = 0) => BindPart("weapons/throwing-rock", mount, layer);
-    public static ImmutableArray<Attachment> WoodenClub(MountId mount, float layer = 0) => BindPart("weapons/wooden-club", mount, layer);
+    public static Worn WearBow(MountId mount, float scale = 1) =>
+        new("bow", mount, Bow(mount, scale), ArrowRest * scale);
+
+    public static Attachment RockThrowerBag(MountId mount, float layer = 0) => BindPart("props/rock-thrower-bag", mount, layer);
+    public static Attachment Sandal(MountId mount, float layer = 0) => BindPart("gear/sandal", mount, layer);
+    public static Attachment ScavengedShell(MountId mount, float layer = 0) => BindPart("shields/scavenged-shell", mount, layer);
+    public static Attachment Sheath(MountId mount, float layer = 0) => BindPart("props/sheath", mount, layer);
+    public static Attachment Spear(MountId mount, float layer = 0) => BindPart("weapons/spear", mount, layer);
+    public static Attachment Sword(MountId mount, float layer = 0) => BindPart("weapons/sword", mount, layer);
+    public static Attachment ThrowingRock(MountId mount, float layer = 0) => BindPart("weapons/throwing-rock", mount, layer);
+    public static Attachment WoodenClub(MountId mount, float layer = 0) => BindPart("weapons/wooden-club", mount, layer);
 }
 
-/// <summary>The clip decides when the item is in hand. With no throw playing it stays in its carrier.</summary>
+/// <summary>The clip decides when a thrown item is in hand. With no throw playing it stays hidden inside its carrier.</summary>
 internal static class ThrownItem
 {
     public const string Slot = "thrown-item";
     public const string Held = "held";
 
-    public static Worn Animate(Worn item)
-    {
-        var states = ImmutableDictionary<string, AttachmentState>.Empty
-            .Add("stowed", new([]))
-            .Add(Held, new(item.Pieces));
-        return item with { Name = Slot, Animation = new("stowed", states) };
-    }
+    public static Worn Animate(Worn item) => item with { Name = Slot, VisibleInState = Held };
 }

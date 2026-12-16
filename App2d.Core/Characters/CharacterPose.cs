@@ -71,7 +71,7 @@ public sealed class CharacterPose
     /// <summary>Whether the clip shows the character from behind at this moment.</summary>
     public bool SeenFromBehind { get; private set; }
 
-    public PosedSkeleton2D Posed => new(Skeleton, _world, _layers, _mountRotations);
+    public PosedSkeleton2D Posed => new(Skeleton, _world, _layers, _mountRotations, _states, (float)Clock);
 
     /// <summary>A point of the character's own space, in the world.</summary>
     public Vector2f Place(Vector2f point) => _transform.TransformPoint(point);
@@ -85,8 +85,11 @@ public sealed class CharacterPose
     /// <summary>How far a mount's face is tipped away from the viewer, in radians: 0 lies flat, a quarter turn is edge-on.</summary>
     public float MountTilt(MountId mount) => Posed.MountTilt(mount);
 
-    /// <summary>A point given in a mount's own axes, such as a blade's tip, in the character's own space. The depth is dropped.</summary>
-    public Vector2f MountPoint(MountId mount, Vector2f point) => MountFrame(mount).TransformPoint(new(point, 0)).XY;
+    /// <summary>A point given in a mount's own axes, in the character's 3D model space (preserving mount tilt).</summary>
+    public Vector3f MountPoint3D(MountId mount, Vector2f point) => MountFrame(mount).TransformPoint(new(point, 0));
+
+    /// <summary>A point given in a mount's own axes, such as a blade's tip, in the character's 2D plane. The depth is dropped.</summary>
+    public Vector2f MountPoint(MountId mount, Vector2f point) => MountPoint3D(mount, point).XY;
 
     /// <summary>Puts this pose at a transform.</summary>
     public CharacterPose At(Similarity2D transform)

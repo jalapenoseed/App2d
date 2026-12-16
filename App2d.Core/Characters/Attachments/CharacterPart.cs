@@ -16,88 +16,31 @@ using System.Runtime.CompilerServices;
 namespace App2d.Core.Characters.Attachments;
 
 /// <summary>
-/// Additional or offset functional collider on a <see cref="CharacterPart"/>. When <see cref="Piece"/> names one of the
-/// part's pieces, it reuses that piece's exact <see cref="PartPiece.CollisionShape"/>; when both <see cref="Piece"/> and
-/// <see cref="Shape"/> are omitted, it uses the part's local geometry bounds.
+/// A 2D functional collider in a part's or mount's local axes, carrying its lane-0 combat/trigger role bits and optional hit group.
 /// </summary>
-public readonly record struct PartCollider(string Name, CollisionMask Collision, Shape2D? Shape = null, Vector2f Offset = default, string? Piece = null) : IValidatable
+public readonly record struct PartCollider(
+    string Name,
+    CollisionMask Collision,
+    Shape2D Shape,
+    Vector2f Offset = default,
+    string? Group = null) : IValidatable
 {
-    public static PartCollider FromPiece(string name, CollisionMask collision, string piece, Vector2f offset = default) =>
-        new(name, collision, Offset: offset, Piece: piece);
-
-    public void Validate()
+    /// <summary>Creates a collider from any 2D shape, decomposing concave polygons into their exact triangle mesh.</summary>
+    public static PartCollider Of(string name, CollisionMask collision, Shape2D shape, Vector2f offset = default, string? group = null)
     {
-        Ensure.NotNullOrWhiteSpace(Name);
-        Ensure.ThrowIf(Collision.IsEmpty, $"Part collider '{Name}' requires at least one collision bit.");
-        Shape?.Validate();
-        Ensure.Finite(Offset);
-        if (Piece is not null) Ensure.NotNullOrWhiteSpace(Piece);
+        Ensure.NotNull(shape);
+        return new(name, collision, ToCollisionShape(shape), offset, group);
     }
-}
 
-/// <summary>A resolved mount-local collision shape, offset, and lane-0 collision bits ready to bind onto a skeleton mount.</summary>
-public readonly record struct ResolvedPartCollider(string Name, CollisionMask Collision, Shape2D Shape, Vector2f Offset);
+    public static PartCollider Capsule(string name, CollisionMask collision, Vector2f start, Vector2f end, float radius, string? group = null) =>
+        new(name, collision, Capsule2.Create(start, end, MathF.Max(radius, .01f)), default, group);
 
-/// <summary>
-/// One mount-independent piece of a <see cref="CharacterPart"/>, authored in the mount's local axes. Tagging
-/// <see cref="Collision"/> reuses the piece's own geometry directly for attack, guard, hurt, or trigger collision without
-/// duplicating shapes.
-/// </summary>
-public abstract record PartPiece(string Name, RenderMaterial2D Material, float Layer) : IValidatable
-{
-    /// <summary>Lane-0 collision role bits carried by this piece's own geometry (<see cref="CollisionMask.None"/> when purely visual).</summary>
-    public CollisionMask Collision { get; init; }
-    /// <summary>Optional logical group name carried onto bound attachments.</summary>
-    public string? CollisionGroup { get; init; }
-
-    public abstract MountedAttachment Bind(MountId mount, float layerOffset = 0, Similarity2D? localTransform = null);
-    public abstract Rect2f LocalBounds();
-    public abstract Shape2D CollisionShape();
-
-    public virtual void Validate()
-    {
-        Ensure.NotNullOrWhiteSpace(Name);
-        Ensure.NotNull(Material);
-        Material.Validate();
-        Ensure.Finite(Layer);
-    }
-}
-
-/// <summary>A 2D shape piece in mount-local axes, optionally extruded by <see cref="Thickness"/> into a 3D solid.</summary>
-public sealed record PartShape(string Name, Shape2D Shape, RenderMaterial2D Material, float Layer = 0) : PartPiece(Name, Material, Layer)
-{
-    private IndexedMesh3D? _extruded;
-    private Shape2D? _collisionShape;
-
-    public float Thickness { get; init; }
-    /// <summary>Ordered effects on this flat surface, shared by every binding of the part.</summary>
-    public ImmutableArray<RenderEffect2D> Effects { get; init; } = [];
-
-    /// <summary>The shared extruded mesh when <see cref="Thickness"/> is positive, or null when flat.</summary>
-    public IndexedMesh3D? ExtrudedSolid => Thickness > 0 ? _extruded ??= MeshGenerators3D.Extrude(Shape, Thickness) : null;
-
-    public override MountedShape Bind(MountId mount, float layerOffset = 0, Similarity2D? localTransform = null) =>
-        new(Name, mount, Shape, Material, Layer + layerOffset)
-        {
-            LocalTransform = localTransform ?? Similarity2D.Identity,
-            Thickness = Thickness,
-            Effects = Effects,
-            ExtrudedSolid = ExtrudedSolid,
-            Collision = Collision,
-            CollisionGroup = CollisionGroup,
-        };
-
-    public override Rect2f LocalBounds() => ShapeBounds2D.Calculate(Shape);
-
-    /// <summary>Reuses convex shapes directly and decomposes concave polygons into their exact triangle mesh.</summary>
-    public override Shape2D CollisionShape() => _collisionShape ??= ToCollisionShape(Shape, LocalBounds());
-
-    internal static Shape2D ToCollisionShape(Shape2D shape, Rect2f bounds) => shape switch
+    public static Shape2D ToCollisionShape(Shape2D shape) => shape switch
     {
         ConvexShape2D or CompositeShape2D => shape,
         SimplePolygon2D { Mesh.TriangleCount: 1 } single => SingleTriangle(single.Mesh),
         SimplePolygon2D polygon => polygon.Mesh.ToCompositeShape(),
-        _ => BoundsRectangle(bounds)
+        _ => BoundsRectangle(ShapeBounds2D.Calculate(shape))
     };
 
     private static Triangle2D SingleTriangle(TriangleMesh2D mesh)
@@ -109,206 +52,188 @@ public sealed record PartShape(string Name, Shape2D Shape, RenderMaterial2D Mate
     internal static Rectangle2D BoundsRectangle(Rect2f bounds) =>
         Rectangle2D.FromSize(MathF.Max(bounds.Size.X, .05f), MathF.Max(bounds.Size.Y, .05f), bounds.Center);
 
-    public override void Validate()
+    public void Validate()
     {
-        base.Validate();
+        Ensure.NotNullOrWhiteSpace(Name);
+        Ensure.ThrowIf(Collision.IsEmpty, $"Part collider '{Name}' requires at least one collision bit.");
         Ensure.NotNull(Shape);
         Shape.Validate();
-        Ensure.NonNegative(Thickness, nameof(Thickness));
-        Ensure.ThrowIf(Thickness > 0 && !Effects.IsDefaultOrEmpty, "Render effects require a flat surface.");
-        foreach (var effect in Effects.AsSpan()) Ensure.RequireNotNull(effect).Validate();
-    }
-}
-
-/// <summary>A stroked path of straight segments in mount-local axes.</summary>
-public sealed record PartPath(string Name, ImmutableArray<Vector2f> Points, RenderMaterial2D Material, float Layer = 0) : PartPiece(Name, Material, Layer)
-{
-    public override MountedPath Bind(MountId mount, float layerOffset = 0, Similarity2D? localTransform = null) =>
-        new(Name, mount, Points, Material, Layer + layerOffset)
-        {
-            LocalTransform = localTransform ?? Similarity2D.Identity,
-            Collision = Collision,
-            CollisionGroup = CollisionGroup,
-        };
-
-    public override Rect2f LocalBounds() =>
-        Rect2f.FromPoints(Points.AsSpan(), (Material.StrokeWidth ?? 0f) * .5f);
-
-    public override Shape2D CollisionShape() => ToCollisionShape(Points, Material);
-
-    internal static Shape2D ToCollisionShape(ImmutableArray<Vector2f> points, RenderMaterial2D material)
-    {
-        var radius = MathF.Max((material.StrokeWidth ?? .02f) * .5f, .01f);
-        if (points.Length == 2) return Capsule2.Create(points[0], points[1], radius);
-        return CompositeShape2D.Create(Enumerable.Range(0, points.Length - 1)
-            .Select(i => (ConvexShape2D)Capsule2.Create(points[i], points[i + 1], radius)));
-    }
-
-    public override void Validate()
-    {
-        base.Validate();
-        Ensure.ThrowIf(Points.IsDefault || Points.Length < 2, $"Part path '{Name}' needs at least two points.");
-    }
-}
-
-/// <summary>A bespoke 3D solid piece in mount-local axes for shapes that are not simple 2D extrusions.</summary>
-public sealed record PartSolid(string Name, IndexedMesh3D Solid, RenderMaterial2D Material, float Layer = 0) : PartPiece(Name, Material, Layer)
-{
-    private Shape2D? _collisionShape;
-
-    /// <summary>Optional exact 2D silhouette for collision (such as a spearhead's <see cref="Triangle2D"/>).</summary>
-    public Shape2D? Silhouette { get; init; }
-
-    public override MountedSolid Bind(MountId mount, float layerOffset = 0, Similarity2D? localTransform = null) =>
-        new(Name, mount, Solid, Material, Layer + layerOffset)
-        {
-            LocalTransform = localTransform ?? Similarity2D.Identity,
-            Collision = Collision,
-            CollisionGroup = CollisionGroup,
-            Silhouette = Silhouette,
-        };
-
-    public override Rect2f LocalBounds() =>
-        Rect2f.FromProjectedXY(Solid.Vertices);
-
-    public override Shape2D CollisionShape() => _collisionShape ??= Silhouette is { } silhouette
-        ? PartShape.ToCollisionShape(silhouette, LocalBounds())
-        : PartShape.BoundsRectangle(LocalBounds());
-
-    public override void Validate()
-    {
-        base.Validate();
-        Ensure.NotNull(Solid);
-        Solid.Validate();
-        Silhouette?.Validate();
+        Ensure.Finite(Offset);
+        if (Group is not null) Ensure.NotNullOrWhiteSpace(Group);
     }
 }
 
 /// <summary>
-/// A reusable prop or wardrobe asset in mount-local coordinates, independent of any skeleton mount index. Characters and
-/// inventory screens bind its visual pieces and geometry-derived colliders to whichever mount holds or wears it.
+/// A reusable prop, weapon, or wardrobe asset in local coordinates, independent of any skeleton. Holds its self-contained
+/// <see cref="RenderGraphic"/> visual, 2D functional <see cref="Colliders"/>, and named local anchor/spawn points.
 /// </summary>
-public sealed record CharacterPart(string Name, ImmutableArray<PartPiece> Pieces) : IValidatable
+public sealed record CharacterPart(string Name, RenderGraphic Visual) : IValidatable
 {
     private Rect2f? _bounds;
 
-    /// <summary>Optional weapon reach tip in mount-local coordinates.</summary>
-    public Vector2f? Tip { get; init; }
-    /// <summary>Optional projectile launch point in mount-local coordinates.</summary>
-    public Vector2f? LaunchPoint { get; init; }
-    /// <summary>Additional or secondary-role colliders (beyond pieces tagged directly with <see cref="PartPiece.Collider"/>).</summary>
-    public ImmutableArray<PartCollider> Colliders { get; init; } = [];
+    public CharacterPart(string name) : this(name, RenderGraphic.Empty) { }
 
-    /// <summary>Mount-local bounding box enclosing all pieces of this part.</summary>
+    /// <summary>2D functional colliders in this part's local axes.</summary>
+    public ImmutableArray<PartCollider> Colliders { get; init; } = [];
+    /// <summary>Named local anchor points (for trails, sockets, or gameplay queries).</summary>
+    public ImmutableDictionary<string, Vector2f> Points { get; init; } = ImmutableDictionary<string, Vector2f>.Empty;
+
+    /// <summary>Optional weapon reach tip in local coordinates.</summary>
+    public Vector2f? Tip { get; init; }
+    /// <summary>Optional weapon guard / base point in local coordinates (such as where a blade trail starts).</summary>
+    public Vector2f? Guard { get; init; }
+    /// <summary>Optional projectile spawn point in local coordinates.</summary>
+    public Vector2f? LaunchPoint { get; init; }
+    /// <summary>Forward aim direction at <see cref="LaunchPoint"/> in local coordinates.</summary>
+    public Vector2f LaunchDirection { get; init; } = Vector2f.UnitX;
+
+    /// <summary>Builds a single-shape part that optionally reuses the exact same 2D shape for both rendering and collision.</summary>
+    public static CharacterPart FromShape(
+        string name,
+        Shape2D shape,
+        RenderMaterial2D material,
+        float layer = 0,
+        float thickness = 0,
+        ImmutableArray<RenderEffect2D> effects = default,
+        CollisionMask collision = default,
+        string? collisionGroup = null) =>
+        new(name, RenderGraphic.Shape(shape, material, layer, thickness, effects, name))
+        {
+            Colliders = collision.IsEmpty ? [] : [PartCollider.Of(name, collision, shape, group: collisionGroup)]
+        };
+
+    /// <summary>Local 2D bounding box enclosing this part's visual (or its colliders when purely invisible).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Rect2f Bounds() => _bounds ??= CalculateBounds();
 
     private Rect2f CalculateBounds()
     {
-        var bounds = Pieces[0].LocalBounds();
-        for (var i = 1; i < Pieces.Length; i++)
-        {
-            bounds = Rect2f.UnionUnchecked(bounds, Pieces[i].LocalBounds());
-        }
-        return bounds.Validated();
-    }
-
-    /// <summary>Explicit <see cref="Tip"/> when given, otherwise the forward-most (+X) point of the part's geometry bounds.</summary>
-    public Vector2f EffectiveTip => Tip ?? Bounds().CenterRight;
-
-    /// <summary>Every functional collider on this part: pieces tagged with <see cref="PartPiece.Collision"/> followed by <see cref="Colliders"/>.</summary>
-    public ImmutableArray<ResolvedPartCollider> EffectiveColliders()
-    {
-        var builder = ImmutableArray.CreateBuilder<ResolvedPartCollider>();
-        foreach (var piece in Pieces)
-        {
-            if (!piece.Collision.IsEmpty)
-            {
-                builder.Add(new(piece.Name, piece.Collision, piece.CollisionShape(), Vector2f.Zero));
-            }
-        }
-        foreach (var entry in Colliders)
-        {
-            var (shape, offset) = ResolveCollider(entry);
-            builder.Add(new(entry.Name, entry.Collision, shape, offset));
-        }
-        return builder.ToImmutable();
-    }
-
-    public (Shape2D Shape, Vector2f Offset) ResolveCollider(PartCollider collider)
-    {
-        if (collider.Piece is { } pieceName)
-        {
-            var piece = Pieces.FirstOrDefault(p => string.Equals(p.Name, pieceName, StringComparison.Ordinal))
-                ?? throw new InvalidDataException($"Part '{Name}' has no piece '{pieceName}' for collider '{collider.Name}'.");
-            return (piece.CollisionShape(), collider.Offset);
-        }
-        if (collider.Shape is { } explicitShape) return (explicitShape, collider.Offset);
-        var b = Bounds();
-        return (Rectangle2D.FromSize(MathF.Max(b.Size.X, .05f), MathF.Max(b.Size.Y, .05f)), b.Center + collider.Offset);
-    }
-
-    public ImmutableArray<Attachment> Bind(MountId mount, float layerOffset = 0, Similarity2D? localTransform = null)
-    {
-        Ensure.NonNegative((int)mount);
-        var bound = ImmutableArray.CreateBuilder<Attachment>(Pieces.Length);
-        foreach (var piece in Pieces)
-        {
-            bound.Add(piece.Bind(mount, layerOffset, localTransform));
-        }
-        return bound.MoveToImmutable();
-    }
-
-    public Worn Wear(MountId mount, string? slot = null, float layerOffset = 0, Similarity2D? localTransform = null)
-    {
-        var transform = localTransform ?? Similarity2D.Identity;
-        var extra = ImmutableArray<ResolvedPartCollider>.Empty;
+        if (Visual.Bounds.IsFinite) return Visual.Bounds;
         if (!Colliders.IsDefaultOrEmpty)
         {
-            var linear = transform.WithTranslation(Vector2f.Zero);
-            var builder = ImmutableArray.CreateBuilder<ResolvedPartCollider>(Colliders.Length);
-            foreach (var entry in Colliders)
+            static Rect2f OffsetBounds(PartCollider c)
             {
-                var (shape, offset) = ResolveCollider(entry);
-                var transformedShape = linear == Similarity2D.Identity ? shape : shape.Transform(linear);
-                builder.Add(new(entry.Name, entry.Collision, transformedShape, transform.TransformPoint(offset)));
+                var b = ShapeBounds2D.Calculate(c.Shape);
+                return Rect2f.Create(b.Min + c.Offset, b.Max + c.Offset);
             }
-            extra = builder.MoveToImmutable();
+            var acc = OffsetBounds(Colliders[0]);
+            for (var i = 1; i < Colliders.Length; i++)
+                acc = Rect2f.UnionUnchecked(acc, OffsetBounds(Colliders[i]));
+            return acc.Validated();
         }
-        return new(slot ?? Name, mount, Bind(mount, layerOffset, transform), LaunchPoint is { } p ? transform.TransformPoint(p) : null)
+        return Rect2f.Create(new(-.025f, -.025f), new(.025f, .025f));
+    }
+
+    /// <summary>Explicit <see cref="Tip"/> when given, otherwise named point "tip", otherwise the forward-most (+X) point of bounds.</summary>
+    public Vector2f EffectiveTip => Tip ?? (Points.TryGetValue("tip", out var p) ? p : Bounds().CenterRight);
+
+    /// <summary>Explicit <see cref="Guard"/> when given, otherwise named point "guard", otherwise the local origin.</summary>
+    public Vector2f EffectiveGuard => Guard ?? (Points.TryGetValue("guard", out var p) ? p : Vector2f.Zero);
+
+    public bool TryGetPoint(string name, out Vector2f localPoint)
+    {
+        if (Points.TryGetValue(name, out localPoint)) return true;
+        if (string.Equals(name, "tip", StringComparison.OrdinalIgnoreCase))
         {
-            LaunchDirection = transform.XAxis / transform.Scale,
-            ExtraColliders = extra,
+            localPoint = EffectiveTip;
+            return true;
+        }
+        if (string.Equals(name, "guard", StringComparison.OrdinalIgnoreCase))
+        {
+            localPoint = EffectiveGuard;
+            return true;
+        }
+        if (string.Equals(name, "launch", StringComparison.OrdinalIgnoreCase) && LaunchPoint is { } launch)
+        {
+            localPoint = launch;
+            return true;
+        }
+        localPoint = default;
+        return false;
+    }
+
+    /// <summary>Transforms a local point on this part into character-model 3D space (including mount 3D rotation).</summary>
+    public static Vector3f ModelPoint3D(Vector2f localPoint, CharacterPose pose, MountId mount, Similarity2D? localTransform = null)
+    {
+        var placed = localTransform is { } t ? t.TransformPoint(localPoint) : localPoint;
+        return pose.MountFrame(mount).TransformPoint(new(placed, 0));
+    }
+
+    /// <summary>Transforms a local point on this part into 2D world space.</summary>
+    public static Vector2f WorldPoint(Vector2f localPoint, CharacterPose pose, MountId mount, Similarity2D? localTransform = null) =>
+        pose.Place(ModelPoint3D(localPoint, pose, mount, localTransform).XY);
+
+    /// <summary>Binds this part onto <paramref name="mount"/> as a single character attachment.</summary>
+    public Attachment Bind(
+        MountId mount,
+        float layerOffset = 0,
+        Similarity2D? localTransform = null,
+        string? name = null,
+        string? stateSlot = null)
+    {
+        Ensure.NonNegative((int)mount);
+        return new(name ?? Name, PosedGraphic.Mount(mount, Visual, stateSlot: stateSlot), mount, layerOffset)
+        {
+            LocalTransform = localTransform ?? Similarity2D.Identity,
+            Colliders = Colliders
         };
     }
 
-    public ImmutableArray<Attachment> Bind(Skeleton2D skeleton, string mountName, float layerOffset = 0, Similarity2D? localTransform = null)
+    public Worn Wear(
+        MountId mount,
+        string? slot = null,
+        float layerOffset = 0,
+        Similarity2D? localTransform = null,
+        string? stateSlot = null)
     {
-        Ensure.NotNull(skeleton);
-        return Bind(skeleton.MountIndex(mountName), layerOffset, localTransform);
+        var transform = localTransform ?? Similarity2D.Identity;
+        var slotName = slot ?? Name;
+        var bound = Bind(mount, layerOffset, transform, slotName, stateSlot);
+        return new(slotName, mount, [bound], LaunchPoint is { } p ? transform.TransformPoint(p) : null)
+        {
+            LaunchDirection = transform.XAxis / transform.Scale
+        };
     }
 
-    public Worn Wear(Skeleton2D skeleton, string mountName, string? slot = null, float layerOffset = 0, Similarity2D? localTransform = null)
+    public Attachment Bind(
+        Skeleton2D skeleton,
+        string mountName,
+        float layerOffset = 0,
+        Similarity2D? localTransform = null,
+        string? name = null,
+        string? stateSlot = null)
     {
         Ensure.NotNull(skeleton);
-        return Wear(skeleton.MountIndex(mountName), slot, layerOffset, localTransform);
+        return Bind(skeleton.MountIndex(mountName), layerOffset, localTransform, name, stateSlot);
+    }
+
+    public Worn Wear(
+        Skeleton2D skeleton,
+        string mountName,
+        string? slot = null,
+        float layerOffset = 0,
+        Similarity2D? localTransform = null,
+        string? stateSlot = null)
+    {
+        Ensure.NotNull(skeleton);
+        return Wear(skeleton.MountIndex(mountName), slot, layerOffset, localTransform, stateSlot);
     }
 
     public void Validate()
     {
         Ensure.NotNullOrWhiteSpace(Name);
-        Ensure.ThrowIf(Pieces.IsDefaultOrEmpty, $"Character part '{Name}' needs at least one piece.");
-        foreach (var piece in Pieces)
+        Ensure.NotNull(Visual);
+        Ensure.ThrowIf(Visual.IsEmpty && Colliders.IsDefaultOrEmpty, $"Character part '{Name}' needs a visual or at least one collider.");
+        Visual.Validate();
+        foreach (var collider in Colliders) collider.Validate();
+        foreach (var (key, point) in Points)
         {
-            Ensure.NotNull(piece);
-            piece.Validate();
-        }
-        foreach (var collider in Colliders)
-        {
-            collider.Validate();
-            _ = ResolveCollider(collider);
+            Ensure.NotNullOrWhiteSpace(key);
+            Ensure.Finite(point);
         }
         if (Tip is { } tip) Ensure.Finite(tip);
+        if (Guard is { } guard) Ensure.Finite(guard);
         if (LaunchPoint is { } launchPoint) Ensure.Finite(launchPoint);
+        Ensure.NonZero(LaunchDirection);
     }
 }

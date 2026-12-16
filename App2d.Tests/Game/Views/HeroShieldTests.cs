@@ -115,12 +115,20 @@ public sealed class HeroShieldTests
         world.Arsenal.EquipWeapons(wardrobe.Weapons);
 
         var part = WeaponCatalog.Get(WeaponId.ScavengedShell).Part!;
-        var colliders = part.EffectiveColliders();
+        var colliders = part.Colliders;
         var guard = colliders.Single(c => c.Collision.Overlaps(CollisionMask.Guard));
         var bash = colliders.Single(c => c.Collision.Overlaps(CollisionMask.Attack));
         var guardMount = left ? PersonSkeleton.LeftGrip : PersonSkeleton.RightGrip;
         var holdShield = left ? new PlayerCommand { LeftWeaponHeld = true } : new PlayerCommand { RightWeaponHeld = true };
         var holdShieldAndSwingSword = new PlayerCommand { LeftWeaponHeld = true, RightWeaponHeld = true };
+        var probeMesh = new LayeredMesh();
+
+        float PaintedLayer(Attachment piece, PosedSkeleton2D posed)
+        {
+            probeMesh.Clear();
+            piece.Paint(probeMesh, posed);
+            return probeMesh.Vertices[0].Layer;
+        }
 
         // At rest (no button down), the 3D shield rests angled at the hero's side with no active guard collider.
         Step();
@@ -134,13 +142,13 @@ public sealed class HeroShieldTests
         if (!left)
         {
             var restPosed = visual.Pose.Posed;
-            var restRim = Assert.Single(visual.Drawn.OfType<MountedSolid>(), p => p.Name == guard.Name);
-            var restCuirass = Assert.Single(visual.Drawn.OfType<MountedShape>(), p => p.Name == "plate-cuirass");
-            var restGauntlet = Assert.Single(visual.Drawn.OfType<MountedShape>(), p => p.Mount == PersonSkeleton.RightHandArt && p.Name == "plate-gauntlet");
-            var restRimLayer = restPosed.MountLayer(restRim.Mount) + restRim.Layer;
+            var restShield = Assert.Single(visual.Drawn, p => p.Mount == guardMount);
+            var restCuirass = Assert.Single(visual.Drawn, p => p.Name == "plate-cuirass");
+            var restGauntlet = Assert.Single(visual.Drawn, p => p.Mount == PersonSkeleton.RightHandArt && p.Name == "plate-gauntlet");
+            var restShieldLayer = PaintedLayer(restShield, restPosed);
             // On the far arm at rest, the shield sits over the far hand holding it while tucked behind the torso.
-            Assert.True(restRimLayer < restPosed.MountLayer(restGauntlet.Mount) + restGauntlet.Layer);
-            Assert.True(restRimLayer > restPosed.MountLayer(restCuirass.Mount) + restCuirass.Layer);
+            Assert.True(restShieldLayer < PaintedLayer(restGauntlet, restPosed));
+            Assert.True(restShieldLayer > PaintedLayer(restCuirass, restPosed));
         }
         for (var tick = 0; tick < 20; tick++) Step(new PlayerCommand { MoveX = facing });
         var fullRunSpeed = MathF.Abs(world.Player.Body.LinearVelocity.X);
@@ -247,42 +255,37 @@ public sealed class HeroShieldTests
             view.Advance(World.TickSeconds * .5f);
         }
 
-        void AssertRim(Collider2D collider, ResolvedPartCollider local, bool mustFaceFront = false)
+        void AssertRim(Collider2D collider, PartCollider local, bool mustFaceFront = false)
         {
             Assert.NotNull(collider);
             Assert.True(collider.IsEnabled);
             Assert.Same(local.Shape, collider.Shape);
-            var shellPieces = visual.Drawn.OfType<MountedSolid>().Where(p => p.Mount == guardMount).ToArray();
-            Assert.Equal(6, shellPieces.Length);
-            var rim = Assert.Single(shellPieces, p => p.Name == guard.Name);
+            var shield = Assert.Single(visual.Drawn, p => p.Mount == guardMount);
             Assert.InRange(visual.Pose!.MountTilt(guardMount), 1.10f, MathF.PI - 1.10f);
             Assert.True(visual.Pose.MountFrame(guardMount).ZAxis.X < 0);
             var posed = visual.Pose.Posed;
-            var rimLayer = posed.MountLayer(rim.Mount) + rim.Layer;
+            var rimLayer = PaintedLayer(shield, posed);
             var handMount = left ? PersonSkeleton.LeftHandArt : PersonSkeleton.RightHandArt;
-            var gauntlet = Assert.Single(visual.Drawn.OfType<MountedShape>(), p => p.Mount == handMount && p.Name == "plate-gauntlet");
-            var cuirass = Assert.Single(visual.Drawn.OfType<MountedShape>(), p => p.Name == "plate-cuirass");
-            var leftCuisse = Assert.Single(visual.Drawn.OfType<MountedShape>(), p => p.Mount == PersonSkeleton.LeftThighArt && p.Name == "plate-cuisse");
-            var leftGreave = Assert.Single(visual.Drawn.OfType<MountedShape>(), p => p.Mount == PersonSkeleton.LeftShinArt && p.Name == "plate-greave");
+            var gauntlet = Assert.Single(visual.Drawn, p => p.Mount == handMount && p.Name == "plate-gauntlet");
+            var cuirass = Assert.Single(visual.Drawn, p => p.Name == "plate-cuirass");
+            var leftCuisse = Assert.Single(visual.Drawn, p => p.Mount == PersonSkeleton.LeftThighArt && p.Name == "plate-cuisse");
+            var leftGreave = Assert.Single(visual.Drawn, p => p.Mount == PersonSkeleton.LeftShinArt && p.Name == "plate-greave");
             // Smaller layer values draw closer to the camera: while guarding or bashing, the shield sits over its holding arm, torso, and both legs.
-            Assert.True(rimLayer < posed.MountLayer(gauntlet.Mount) + gauntlet.Layer);
-            Assert.True(rimLayer < posed.MountLayer(cuirass.Mount) + cuirass.Layer);
-            Assert.True(rimLayer < posed.MountLayer(leftCuisse.Mount) + leftCuisse.Layer);
-            Assert.True(rimLayer < posed.MountLayer(leftGreave.Mount) + leftGreave.Layer);
+            Assert.True(rimLayer < PaintedLayer(gauntlet, posed));
+            Assert.True(rimLayer < PaintedLayer(cuirass, posed));
+            Assert.True(rimLayer < PaintedLayer(leftCuisse, posed));
+            Assert.True(rimLayer < PaintedLayer(leftGreave, posed));
             if (mustFaceFront)
             {
                 Assert.True((collider.Position.X - world.Player.Position.X) * facing > 0);
             }
-            var frame = visual.Pose.MountFrame(rim.Mount);
-            var localOffset = new Vector3f(local.Offset, 0);
-            var projected = new List<Vector2f>();
-            foreach (var piece in shellPieces)
+            var offsetShift = visual.Pose.MountFrame(guardMount).TransformDirection(new(local.Offset, 0)).XY;
+            probeMesh.Clear();
+            shield.Paint(probeMesh, posed);
+            var projected = new List<Vector2f>(probeMesh.Count);
+            foreach (var vertex in probeMesh.Vertices)
             {
-                foreach (var vertex in piece.Solid.Vertices)
-                {
-                    var model = frame.TransformPoint(vertex + localOffset).XY;
-                    projected.Add(visual.LocalToWorld.TransformPoint(model));
-                }
+                projected.Add(visual.LocalToWorld.TransformPoint(vertex.Position.XY + offsetShift));
             }
             var renderedBounds = Rect2f.FromPoints(projected);
             var hitPoints = new List<Vector2f>();

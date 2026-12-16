@@ -1,7 +1,11 @@
-using App2d.Core.Characters.Attachments;
-using App2d.Core.Rendering;
+namespace App2d.Core.Rendering;
 
-namespace App2d.Core.Characters;
+/// <summary>Any dynamic trail or overlay that emits triangles directly into a <see cref="LayeredMesh"/>.</summary>
+public interface IMeshOverlay
+{
+    bool IsVisible { get; }
+    void Build(LayeredMesh mesh);
+}
 
 /// <summary>
 /// How a swoosh looks. Lengths along the trail are fractions of its length, measured from the old end; positions across
@@ -30,7 +34,7 @@ public sealed record SwooshStyle
     public RenderMaterial2D Material { get; init; } = new()
     {
         Fill = "#ffffff",
-        Outline = new("#222b32", .018f)
+        Outline = new(Paints.Ink, .018f)
     };
     /// <summary>Longest step between sections along the tip path, in model units.</summary>
     public float Spacing { get; init; } = .035f;
@@ -50,7 +54,7 @@ public sealed record SwooshStyle
 /// swings through depth (a side swing, the blade passing toward or away from the camera) turns about a 3D axis, so its
 /// trail narrows where the blade points at the camera instead of looping across the screen.
 /// </summary>
-public sealed class BladeSwoosh
+public sealed class BladeSwoosh : IMeshOverlay
 {
     /// <summary>A recorded blade and the turn that carried the previous one onto it.</summary>
     private readonly record struct Blade(float Time, Vector3f Guard, Vector3f Tip, SegmentTurn3D Turn, float Layer);

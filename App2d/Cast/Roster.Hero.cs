@@ -1,10 +1,10 @@
 using App2d.Cast.Clips;
+using App2d.Cast.Skeletons;
 using App2d.Core.Animation;
 using App2d.Core.Characters;
 using App2d.Core.Characters.Attachments;
 using App2d.Core.Geometry.Shapes;
 using App2d.Core.Kinematics;
-using App2d.Cast.Skeletons;
 using App2d.Simulation.Player;
 
 namespace App2d.Cast;
@@ -35,8 +35,9 @@ public static partial class Roster
                 PersonFace.Wear(PersonSkeleton.HeadArt, 1),
                 resources.Get<CharacterPart>("weapons/sword").Wear(PersonSkeleton.SwordHand, "weapon"),
                 resources.Get<WeaponDefinition>("bow").InHand(PersonSkeleton.BowHand),
-                new("hair-short", PersonSkeleton.HeadArt, resources.Get<CharacterPart>("gear/hair-short").Bind(PersonSkeleton.HeadArt),
-                    Behind: resources.Get<CharacterPart>("gear/hair-short-back").Bind(PersonSkeleton.HeadArt)),
+                new("hair-short", PersonSkeleton.HeadArt,
+                    resources.Get<CharacterPart>("gear/hair-short").Bind(PersonSkeleton.HeadArt),
+                    Behind: [resources.Get<CharacterPart>("gear/hair-short-back").Bind(PersonSkeleton.HeadArt)]),
             ],
             Roles = new Dictionary<string, SkeletonClip2D>
             {
@@ -87,7 +88,6 @@ public static partial class Roster
                 new(HeroCombat.Shoot, HeroClips.BowShot) { Cues = [Cue("launch", HeroClips.BowShot, "release", "shot")] },
                 new(HeroCombat.EnergyBlast, HeroClips.EnergyBlast) { Cues = [Cue("launch", HeroClips.EnergyBlast, "release", "blast")], Projectile = new(new(.44f, .44f), new(3), Speed: 20, Lifetime: 1.2f) },
                 new(HeroCombat.WallShot, HeroClips.BowWallShot) { Cues = [Cue("launch", HeroClips.BowWallShot, "release", "shot")] },
-                // What the bow shoots and what a throw throws belong to the weapon: see the ranged rows of WeaponCatalog.
                 new(HeroCombat.Throw, EnemyClips.RockThrowerThrow) { Cues = [Cue("launch", EnemyClips.RockThrowerThrow, "release", "throw")] },
             ],
             Movement = Rectangle2D.FromSize(.55f, 1.705f, new(0, .8525f)),

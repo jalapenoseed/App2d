@@ -29,13 +29,11 @@ public sealed class Wings
         _graft = new(host, [], PterosaurSkeleton.Skeleton,
             [PterosaurSkeleton.BodyUp, PterosaurSkeleton.Head, PterosaurSkeleton.NearLeg, PterosaurSkeleton.FarLeg], onto, new(at), scale, .2f, "wing-");
         Art = [.. Attachment.Renumbered([.. PterosaurBody.Body.Where(piece => piece.Name is "far-wing" or "near-wing")], _graft.Guest, scale)
-            .Select(piece => piece is not SkinnedShape wing ? piece : wing with
-            {
-                Material = wing.Material with { Fill = wing.Name == "near-wing" ? near : far },
-                Effects = [.. wing.Effects.Select(effect => effect is ClippedMarkingsEffect marks
+            .Select(piece => piece.MapStyle(
+                material => material with { Fill = piece.Name == "near-wing" ? near : far },
+                effect => effect is ClippedMarkingsEffect marks
                     ? marks with { Markings = [.. marks.Markings.Select(mark => mark with { Fill = markings })] }
-                    : effect)],
-            })];
+                    : effect))];
     }
 
     /// <summary>The host with the wings' joints after its own.</summary>

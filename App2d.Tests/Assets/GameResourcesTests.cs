@@ -65,8 +65,7 @@ public sealed class GameResourcesTests : IDisposable
     {
         var role = roleBits == 0 ? CollisionMask.None : roleBits == (1u << 6) ? CollisionMask.Guard : CollisionMask.Attack;
         using var resources = new GameResources(_root);
-        var part = role.IsEmpty ? null : new CharacterPart("test-shell",
-            [new PartShape("rim", AxisAlignedRectangle2D.FromSize(1, 1), new()) { Collision = role }]);
+        var part = role.IsEmpty ? null : CharacterPart.FromShape("rim", AxisAlignedRectangle2D.FromSize(1, 1), new(), collision: role);
         WeaponDefinition item = new("test-shield", "test-shield", "Test shield", SwingStyle.Shield,
             default, 1, 1f, _ => []) { Part = part };
         resources.Register(item.Id, () => item, "test");
@@ -124,32 +123,31 @@ public sealed class GameResourcesTests : IDisposable
         var right = PersonWardrobe.Falchion(PersonSkeleton.RightGrip);
         var left = PersonWardrobe.Falchion(PersonSkeleton.LeftGrip);
         Assert.Equal(new Vector2f(.85f, .09f), part.Tip);
+        Assert.Equal(PersonSkeleton.RightGrip, right.Mount);
+        Assert.Equal(PersonSkeleton.LeftGrip, left.Mount);
 
-        foreach (var piece in right.OfType<MountedShape>())
+        var rightMounted = Assert.IsType<PosedGraphic.MountedGraphic>(right.Visual);
+        var leftMounted = Assert.IsType<PosedGraphic.MountedGraphic>(left.Visual);
+        Assert.Same(part.Visual, rightMounted.Graphic);
+        Assert.Same(part.Visual, leftMounted.Graphic);
+
+        var group = Assert.IsType<RenderGraphic.GroupGraphic>(part.Visual);
+        foreach (var shape in group.Items.OfType<RenderGraphic.ShapeGraphic>())
         {
-            var other = Assert.IsType<MountedShape>(left.Single(item => item.Name == piece.Name));
-            Assert.Equal(PersonSkeleton.RightGrip, piece.Mount);
-            Assert.Equal(PersonSkeleton.LeftGrip, other.Mount);
-            Assert.True(piece.Thickness > 0);
-            Assert.NotNull(piece.ExtrudedSolid);
-            Assert.Same(piece.Shape, other.Shape);
-            Assert.Same(piece.ExtrudedSolid, other.ExtrudedSolid);
+            Assert.True(shape.Thickness > 0);
+            Assert.NotNull(shape.ExtrudedSolid);
+            Assert.Same(GameResources.Shared.Get<RenderMaterial2D>(shape.Name!), shape.Material);
         }
-        foreach (var piece in right)
-        {
-            Assert.Same(GameResources.Shared.Get<RenderMaterial2D>(piece.Name), piece.Material);
-            Assert.Same(piece.Material, left.Single(item => item.Name == piece.Name).Material);
-        }
-        Assert.Equal("#c4dcde", right.Single(piece => piece.Name == "falchion/blade").Material.Fill);
+        Assert.Equal("#c4dcde", GameResources.Shared.Get<RenderMaterial2D>("falchion/blade").Fill);
     }
 
     [Fact]
     public void WornLaunchPointAndColliderFollowTheSamePartTransform()
     {
         var muzzle = Circle2D.Create(.5f, new(1, 0));
-        var part = new CharacterPart("launcher", [new PartShape("muzzle", muzzle, new())])
+        var part = new CharacterPart("launcher", RenderGraphic.Shape(muzzle, new()))
         {
-            Colliders = [PartCollider.FromPiece("trigger", CollisionMask.Trigger, "muzzle", new(2, 1))],
+            Colliders = [PartCollider.Of("trigger", CollisionMask.Trigger, muzzle, new(2, 1))],
             LaunchPoint = new(3, 1)
         };
         var skeleton = new Skeleton2D(new Joint2D("body", Skeleton2D.NoParent, default))
@@ -184,11 +182,12 @@ public sealed class GameResourcesTests : IDisposable
 
         Assert.Equal(PersonSkeleton.RightGrip, person.MountIndex("right-grip"));
         var bound = hammer.Bind(person, "sword-hand");
-        Assert.Equal(7, bound.Length);
-        Assert.All(bound, piece =>
+        Assert.Equal(PersonSkeleton.SwordHand, bound.Mount);
+        var hammerGroup = Assert.IsType<RenderGraphic.GroupGraphic>(hammer.Visual);
+        Assert.Equal(7, hammerGroup.Items.Length);
+        Assert.All(hammerGroup.Items, item =>
         {
-            var shape = Assert.IsType<MountedShape>(piece);
-            Assert.Equal(PersonSkeleton.SwordHand, shape.Mount);
+            var shape = Assert.IsType<RenderGraphic.ShapeGraphic>(item);
             Assert.True(shape.Thickness > 0);
             Assert.NotNull(shape.ExtrudedSolid);
         });
@@ -200,15 +199,14 @@ public sealed class GameResourcesTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => centaur.MountIndex("body-art"));
 
         // Plate armor and weapon catalog share their underlying CharacterPart definitions.
-        var leftBoot = Assert.IsType<MountedShape>(Assert.Single(PersonPlateArmor.Boot(PersonSkeleton.LeftFootArt)));
-        var rightBoot = Assert.IsType<MountedShape>(Assert.Single(PersonPlateArmor.Boot(PersonSkeleton.RightFootArt)));
-        Assert.Same(leftBoot.Shape, rightBoot.Shape);
-        Assert.Same(leftBoot.Material, rightBoot.Material);
+        var leftBoot = Assert.IsType<PosedGraphic.MountedGraphic>(PersonPlateArmor.Boot(PersonSkeleton.LeftFootArt).Visual);
+        var rightBoot = Assert.IsType<PosedGraphic.MountedGraphic>(PersonPlateArmor.Boot(PersonSkeleton.RightFootArt).Visual);
+        Assert.Same(leftBoot.Graphic, rightBoot.Graphic);
         Assert.Equal("weapons/hammer", WeaponCatalog.Get(WeaponId.Hammer).PartKey);
         Assert.Equal(PersonWardrobe.HammerTip, WeaponCatalog.Get(WeaponId.Hammer).Tip);
 
         var shell = GameResources.Shared.Get<CharacterPart>("shields/scavenged-shell");
-        var shellColliders = shell.EffectiveColliders();
+        var shellColliders = shell.Colliders;
         Assert.Equal(2, shellColliders.Length);
         var guardCollider = Assert.Single(shellColliders, c => c.Collision.Overlaps(CollisionMask.Guard));
         var bashCollider = Assert.Single(shellColliders, c => c.Collision.Overlaps(CollisionMask.Attack));
@@ -216,12 +214,12 @@ public sealed class GameResourcesTests : IDisposable
         Assert.Same(guardCollider.Shape, bashCollider.Shape);
 
         var spear = GameResources.Shared.Get<CharacterPart>("weapons/spear");
-        var spearTipCollider = Assert.Single(spear.EffectiveColliders(), c => c.Collision.Overlaps(CollisionMask.Attack));
+        var spearTipCollider = Assert.Single(spear.Colliders, c => c.Collision.Overlaps(CollisionMask.Attack));
         Assert.IsType<Triangle2D>(spearTipCollider.Shape);
-        Assert.Single(spear.EffectiveColliders(), c => c.Collision.Overlaps(CollisionMask.Trigger));
+        Assert.Single(spear.Colliders, c => c.Collision.Overlaps(CollisionMask.Trigger));
 
         var sword = GameResources.Shared.Get<CharacterPart>("weapons/sword");
-        var swordBladeCollider = Assert.Single(sword.EffectiveColliders());
+        var swordBladeCollider = Assert.Single(sword.Colliders);
         Assert.Equal("sword/mesh-2", swordBladeCollider.Name);
         Assert.Equal(CollisionMask.Attack, swordBladeCollider.Collision);
         Assert.IsType<CompositeShape2D>(swordBladeCollider.Shape);
@@ -322,7 +320,8 @@ public sealed class GameResourcesTests : IDisposable
         var enemy = local.Get<EnemyType>("spear-guard");
         var weapon = Assert.Single(enemy.Character.Worn, item => item.Name == "spear");
         var spear = local.Get<CharacterPart>("weapons/spear");
-        Assert.Same(spear.Pieces[0].Material, weapon.Pieces[0].Material);
+        var mounted = Assert.IsType<PosedGraphic.MountedGraphic>(weapon.Pieces[0].Visual);
+        Assert.Same(spear.Visual, mounted.Graphic);
     }
 
     [Fact]

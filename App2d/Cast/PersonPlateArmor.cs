@@ -1,8 +1,8 @@
 using App2d.Core.Characters.Attachments;
 using App2d.Core.Geometry.Shapes;
+using App2d.Core.Kinematics;
 using App2d.Core.Rendering;
 using System.Collections.Immutable;
-using App2d.Core.Kinematics;
 
 namespace App2d.Cast;
 
@@ -77,30 +77,33 @@ public static class PersonPlateArmor
 
         foreach (var (key, pieceName, layer, outline, patches) in Definitions)
         {
-            resources.Register(key, () => new CharacterPart(key,
-            [
-                new PartShape(pieceName, SimplePolygon2D.Create(outline), resources.Get<RenderMaterial2D>(SteelMaterialKey), layer)
-                {
-                    Effects = [new ClippedMarkingsEffect([.. patches])]
-                }
-            ]), source);
+            resources.Register(key, () => new CharacterPart(
+                key,
+                RenderGraphic.Shape(
+                    SimplePolygon2D.Create(outline),
+                    resources.Get<RenderMaterial2D>(SteelMaterialKey),
+                    layer,
+                    effects: [new ClippedMarkingsEffect([.. patches])],
+                    name: pieceName)), source);
         }
     }
 
-    public static ImmutableArray<Attachment> Boot(MountId mount) => Bind("armor/plate-boot", mount);
-    public static ImmutableArray<Attachment> Greave(MountId mount) => Bind("armor/plate-greave", mount);
-    public static ImmutableArray<Attachment> Cuisse(MountId mount) => Bind("armor/plate-cuisse", mount);
-    public static ImmutableArray<Attachment> Fauld(MountId mount) => Bind("armor/plate-fauld", mount);
-    public static ImmutableArray<Attachment> Cuirass(MountId mount) => Bind("armor/plate-cuirass", mount);
-    public static ImmutableArray<Attachment> Pauldron(MountId mount) => Bind("armor/plate-pauldron", mount);
-    public static ImmutableArray<Attachment> Rerebrace(MountId mount) => Bind("armor/plate-rerebrace", mount);
-    public static ImmutableArray<Attachment> Vambrace(MountId mount) => Bind("armor/plate-vambrace", mount);
-    public static ImmutableArray<Attachment> Gauntlet(MountId mount) => Bind("armor/plate-gauntlet", mount);
-    public static ImmutableArray<Attachment> Gorget(MountId mount) => Bind("armor/plate-gorget", mount);
-    public static ImmutableArray<Attachment> Helmet(MountId mount) => Bind("armor/plate-helmet", mount);
+    public static CharacterPart Part(string key) => GameResources.Shared.Get<CharacterPart>(key);
 
-    private static ImmutableArray<Attachment> Bind(string key, MountId mount) =>
-        GameResources.Shared.Get<CharacterPart>(key).Bind(mount);
+    public static Attachment Boot(MountId mount) => Bind("armor/plate-boot", mount);
+    public static Attachment Greave(MountId mount) => Bind("armor/plate-greave", mount);
+    public static Attachment Cuisse(MountId mount) => Bind("armor/plate-cuisse", mount);
+    public static Attachment Fauld(MountId mount) => Bind("armor/plate-fauld", mount);
+    public static Attachment Cuirass(MountId mount) => Bind("armor/plate-cuirass", mount);
+    public static Attachment Pauldron(MountId mount) => Bind("armor/plate-pauldron", mount);
+    public static Attachment Rerebrace(MountId mount) => Bind("armor/plate-rerebrace", mount);
+    public static Attachment Vambrace(MountId mount) => Bind("armor/plate-vambrace", mount);
+    public static Attachment Gauntlet(MountId mount) => Bind("armor/plate-gauntlet", mount);
+    public static Attachment Gorget(MountId mount) => Bind("armor/plate-gorget", mount);
+    public static Attachment Helmet(MountId mount) => Bind("armor/plate-helmet", mount);
+
+    private static Attachment Bind(string key, MountId mount) =>
+        Part(key).Bind(mount, name: Part(key).Visual.Name ?? key);
 
     private static PaintPatch Shade(params ImmutableArray<Vector2f> corners) => new(DarkSteel, corners);
 }

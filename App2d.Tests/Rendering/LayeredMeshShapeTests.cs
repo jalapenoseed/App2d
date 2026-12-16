@@ -171,15 +171,14 @@ public sealed class LayeredMeshShapeTests
         var pose = CharacterPose.Rest(skeleton);
         RenderMaterial2D material = new() { Fill = "#ff0000", GradientEnd = "#0000ff", StrokeWidth = .3f, Outline = new("#00ff00", .1f) };
         Vector2f[] corners = [new(-1, -1), new(1, -1), new(1, 1), new(-1, 1)];
-        var shape = new MountedShape("plate", 0, Rectangle2D.FromSize(2, 2), material);
         var skin = SimplePolygon2D.Create(corners);
         Attachment[] pieces =
         [
-            shape,
-            shape with { Thickness = .15f },
-            new MountedPath("stripe", 0, [new(0, -1), new(0, 1)], material),
-            new MountedSolid("solid", 0, MeshGenerators3D.Extrude(corners, .15f), material),
-            new SkinnedShape("skin", skin, [.. skin.Vertices.ToArray().Select(point => new SkinCorner(0, point))], material)
+            Attachment.Shape("plate", 0, Rectangle2D.FromSize(2, 2), material),
+            Attachment.Shape("plate-extruded", 0, Rectangle2D.FromSize(2, 2), material, thickness: .15f),
+            Attachment.Path("stripe", 0, [new(0, -1), new(0, 1)], material),
+            Attachment.Solid("solid", 0, MeshGenerators3D.Extrude(corners, .15f), material),
+            Attachment.Skin("skin", skin, [.. skin.Vertices.ToArray().Select(point => new SkinCorner(0, point))], material)
         ];
         foreach (var piece in pieces)
         {
@@ -200,7 +199,7 @@ public sealed class LayeredMeshShapeTests
             new Joint2D("bend", 0, new(new(1, 2))), new Joint2D("tip", (JointId)1, new(new(-1, 2))));
         var pose = CharacterPose.Rest(skeleton);
         RenderMaterial2D material = new() { Fill = "#ff0000", GradientEnd = "#0000ff", StrokeWidth = .5f };
-        JointPath[] paths = [new("straight", [0, (JointId)2], material), new("bent", [0, (JointId)1, (JointId)2], material)];
+        Attachment[] paths = [Attachment.Limb("straight", [0, (JointId)2], material), Attachment.Limb("bent", [0, (JointId)1, (JointId)2], material)];
         foreach (var path in paths)
         {
             var mesh = new LayeredMesh(128);
@@ -216,8 +215,9 @@ public sealed class LayeredMeshShapeTests
     public void ARoundPieceIsCutIntoFewerSidesTheSmallerItWillBeSeen()
     {
         var skeleton = new Skeleton2D(new Joint2D("item", Skeleton2D.NoParent, default)) { Mounts = [Mount2D.On("item", 0)] };
-        var toe = new MountedShape("toe", 0, Circle2D.Create(.03f), new() { Fill = "#ffffff", Outline = new() { Color = "#000000", Width = .012f } });
-        LayeredMesh Painted(float pixelsPerUnit, MountedShape? piece = null)
+        var style = new RenderMaterial2D { Fill = "#ffffff", Outline = new() { Color = "#000000", Width = .012f } };
+        var toe = Attachment.Shape("toe", 0, Circle2D.Create(.03f), style);
+        LayeredMesh Painted(float pixelsPerUnit, Attachment? piece = null)
         {
             var mesh = new LayeredMesh(64) { PixelsPerUnit = pixelsPerUnit };
             (piece ?? toe).Paint(mesh, CharacterPose.Rest(skeleton).Posed);
@@ -239,8 +239,8 @@ public sealed class LayeredMeshShapeTests
         Assert.Equal(Measure(full, Color4b.White, _ => true).Area, Measure(small, Color4b.White, _ => true).Area, 3);
 
         // Scaling the binding must give the same curve detail and ink width as authoring the larger circle.
-        var enlarged = Painted(1_000, toe with { LocalTransform = Similarity2D.FromScale(4) });
-        var authored = Painted(1_000, toe with { Shape = Circle2D.Create(.12f) });
+        var enlarged = Painted(1_000, toe.Transformed(Similarity2D.FromScale(4)));
+        var authored = Painted(1_000, Attachment.Shape("toe", 0, Circle2D.Create(.12f), style));
         Assert.Equal(authored.Count, enlarged.Count);
         Assert.Equal(authored.Max.X, enlarged.Max.X, 5);
     }
@@ -250,11 +250,10 @@ public sealed class LayeredMeshShapeTests
     {
         var skeleton = new Skeleton2D(new Joint2D("item", Skeleton2D.NoParent, default)) { Mounts = [Mount2D.On("item", 0)] };
         var red = ColorExtensions.FromHexRgb("#ff0000");
-        var piece = new MountedShape("hide", 0, Rectangle2D.Create(new(-2, -1), new(2, 1)), new() { Fill = "#ffffff" })
-        {
-            Effects = [new ClippedMarkingsEffect([new("#ff0000", [new(1, -3), new(5, -3), new(5, 3), new(1, 3)])])],
-        };
-        LayeredMesh Painted(MountedShape shape)
+        System.Collections.Immutable.ImmutableArray<RenderEffect2D> effects =
+            [new ClippedMarkingsEffect([new("#ff0000", [new(1, -3), new(5, -3), new(5, 3), new(1, 3)])])];
+        var piece = Attachment.Shape("hide", 0, Rectangle2D.Create(new(-2, -1), new(2, 1)), new() { Fill = "#ffffff" }, effects: effects);
+        LayeredMesh Painted(Attachment shape)
         {
             var mesh = new LayeredMesh(64);
             shape.Paint(mesh, CharacterPose.Rest(skeleton).Posed);
@@ -267,8 +266,8 @@ public sealed class LayeredMeshShapeTests
         Assert.Equal(2f, area, 4);
         // Painting again uses the same cut.
         Assert.True(Painted(piece).Vertices.SequenceEqual(Painted(piece).Vertices));
-        // A copy with a wider shape is another piece and gets a cut of its own.
-        var wider = piece with { Shape = Rectangle2D.Create(new(-4, -1), new(4, 1)) };
+        // Another shape gets a cut of its own.
+        var wider = Attachment.Shape("hide", 0, Rectangle2D.Create(new(-4, -1), new(4, 1)), new() { Fill = "#ffffff" }, effects: effects);
         Assert.Equal(6f, Measure(Painted(wider), red, _ => true).Area, 4);
         Assert.Equal(2f, Measure(Painted(piece), red, _ => true).Area, 4);
     }

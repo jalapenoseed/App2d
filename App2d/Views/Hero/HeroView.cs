@@ -23,8 +23,6 @@ public sealed class HeroView : IDisposable
     private readonly Dictionary<SkeletonClip2D, bool> _backhands = [];
     /// <summary>The swoosh sits just behind the blade so the sword always draws over it.</summary>
     private const float SwooshLayerOffset = .01f;
-    /// <summary>Where the blade starts, along the sword from the grip.</summary>
-    private const float GuardAlongBlade = .07f;
     private PlayerState _state;
     private Vector2f _capeAirflow;
     private double _clock;
@@ -97,20 +95,12 @@ public sealed class HeroView : IDisposable
         _visual.IsVisible = _enabled && Visible();
     }
 
-    /// <summary>The held sword's blade, guard to tip, in the character's own space: along the sword's own axis from the hand.</summary>
-    private static (Vector3f Guard, Vector3f Tip) Blade(CharacterPose pose, MountId mount, float reach)
-    {
-        var hand = pose.MountFrame(mount);
-        return (hand.TransformPoint(new(GuardAlongBlade, 0, 0)), hand.TransformPoint(new(reach, 0, 0)));
-    }
+    /// <summary>The held weapon's blade segment, guard to tip, in the character's 3D model space.</summary>
+    private static (Vector3f Guard, Vector3f Tip) Blade(CharacterPose pose, MountId mount, Vector2f guard, Vector2f tip) =>
+        (pose.MountPoint3D(mount, guard), pose.MountPoint3D(mount, new(tip.X, 0)));
 
-    /// <summary>
-    /// Whether a clip's first swoosh is a backhand: the blade turning round the body the opposite way to a forehand, which
-    /// crosses from the far side toward the viewer. Read from the clip, finely sampled over the swoosh; false when it has none.
-    /// </summary>
     private bool Backhand(SkeletonClip2D clip, MountId mount)
     {
-        // Measured in a method of its own: its query captures a local, and here that would allocate on every frame of a swing.
         if (!_backhands.TryGetValue(clip, out var known))
         {
             _backhands[clip] = known = MeasureBackhand(clip, mount);
@@ -128,7 +118,7 @@ public sealed class HeroView : IDisposable
             Vector3f? last = null;
             for (var time = start; time <= end + 1e-4f; time += 1 / 240f)
             {
-                var (guard, tip) = Blade(CharacterPose.Sample(_director.Moves.Skeleton, clip, time), mount, PersonWardrobe.SwordTip.X);
+                var (guard, tip) = Blade(CharacterPose.Sample(_director.Moves.Skeleton, clip, time), mount, PersonWardrobe.SwordGuard, PersonWardrobe.SwordTip);
                 var direction = Vector3f.Normalize(tip - guard);
                 if (last is { } before) yaw += Vector3f.Cross(before, direction).Y;
                 last = direction;
@@ -137,14 +127,11 @@ public sealed class HeroView : IDisposable
         return yaw < 0;
     }
 
-    /// <summary>
-    /// Feeds the swoosh the held blade while the clip's swoosh markers say it is swinging. A backhand takes the follow-up
-    /// mark and turns the other way round.
-    /// </summary>
     private void RecordSwoosh(CharacterFrame frame, float seconds, CharacterPose pose)
     {
         var clip = frame.PropClip;
-        if (WeaponCatalog.Get(frame.Gear).Style != SwingStyle.Slash || !clip.SwordInHand(seconds))
+        var weapon = WeaponCatalog.Get(frame.Gear);
+        if (weapon.Style != SwingStyle.Slash || !clip.SwordInHand(seconds))
         {
             _swoosh.Record((float)_clock, default, default, false);
             return;
@@ -153,7 +140,7 @@ public sealed class HeroView : IDisposable
         var backhand = Backhand(clip, mount);
         _swoosh.Sweep = backhand ? 1 : -1;
         _swoosh.Style = backhand ? SwooshStyle.FollowUp : SwooshStyle.Primary;
-        var (guard, tip) = Blade(pose, mount, WeaponCatalog.Get(frame.Gear).Tip.X);
+        var (guard, tip) = Blade(pose, mount, weapon.Guard, weapon.Tip);
         _swoosh.Record((float)_clock, guard, tip, clip.Swooshing(seconds), pose.Posed.MountLayer(mount) + SwooshLayerOffset);
     }
 

@@ -19,15 +19,13 @@ public sealed class SkinnedEffectTests
             Mounts = [Mount2D.On("shoulder", 0), Mount2D.On("elbow", (JointId)1), Mount2D.On("tip", (JointId)2)]
         };
         var outline = SimplePolygon2D.Create([new(0, 0), new(4, 0), new(0, 4)]);
-        var wing = new SkinnedShape("wing", outline, [new(0, default), new((MountId)1, default), new((MountId)2, default)],
-            new() { Fill = "#ffffff" })
-        {
-            Effects =
+        var wing = Attachment.Skin("wing", outline, [new(0, default), new((MountId)1, default), new((MountId)2, default)],
+            new() { Fill = "#ffffff" },
+            effects:
             [
                 new ClippedMarkingsEffect([new("#ff0000", [new(1, 1), new(2, 1), new(1, 2)])]),
                 new WaveEffect2D(new(0, 1), new(MathF.PI / 4, 0), MathF.PI)
-            ]
-        };
+            ]);
         RigidTransform2D[] world = [new(new(10, 0)), new(new(14, 0)), new(new(10, 8))];
         var pose = new PosedSkeleton2D(skeleton, world, [2f, 6f, 10f]);
         var mesh = new LayeredMesh(6);
@@ -45,7 +43,6 @@ public sealed class SkinnedEffectTests
         Check(Color4b.White, 14, -displacement, 6);
         Check(Color4b.White, 10, 8 + displacement, 10);
 
-        // The interior marking follows the stretched triangle. Its first corner is half shoulder, a quarter elbow and a quarter tip.
         Check(Color4b.Red, 11, 2 + .5f * displacement, 5 - PaintPatch.Lift);
         Check(Color4b.Red, 12, 2, 6 - PaintPatch.Lift);
         Check(Color4b.Red, 11, 4 + .5f * displacement, 7 - PaintPatch.Lift);

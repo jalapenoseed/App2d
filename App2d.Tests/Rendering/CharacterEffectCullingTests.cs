@@ -26,8 +26,8 @@ public sealed class CharacterEffectCullingTests
         var shape = SimplePolygon2D.Create([new(-4, -4), new(4, -4), new(0, 4)]);
         var paint = new RenderMaterial2D { Fill = "#ff0000" };
         character.Drawn.Add(skinned
-            ? new SkinnedShape("wing", shape, [.. shape.Vertices.ToArray().Select(p => new SkinCorner(0, p))], paint) { Effects = [wave] }
-            : new MountedShape("badge", 0, shape, paint) { Effects = [wave] });
+            ? Attachment.Skin("wing", shape, [.. shape.Vertices.ToArray().Select(p => new SkinCorner(0, p))], paint, effects: [wave])
+            : Attachment.Shape("badge", 0, shape, paint, effects: [wave]));
 
         renderer.BeginFrame(128, 128);
         Assert.False(character.WorldBounds.Intersects(renderer.View.VisibleWorldBounds));

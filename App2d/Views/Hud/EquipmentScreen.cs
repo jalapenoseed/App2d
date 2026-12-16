@@ -1,9 +1,10 @@
 using App2d.Animation;
+using App2d.Cast.Skeletons;
 using App2d.Core;
 using App2d.Core.Characters;
 using App2d.Core.Characters.Attachments;
-using App2d.Cast.Skeletons;
 using App2d.Core.Input;
+using App2d.Core.Mathematics.Transforms;
 using App2d.Core.Rendering;
 using App2d.Core.Rendering.Characters;
 using App2d.EditorUi;
@@ -342,7 +343,7 @@ internal sealed class EquipmentScreen(Wardrobe wardrobe)
             if (_icons.ContainsKey(item.Id)) continue;
             var target = RenderCapture2D.CreateTarget(device, 112, 112);
             _iconDrawing.Clear();
-            AttachmentPainter.Paint(_iconDrawing, CharacterPose.Rest(Wardrobe.IconSkeleton).Posed, item.Icon);
+            item.Icon.Paint(_iconDrawing, Frame3D.Identity);
             RenderIcon(device, target);
             _icons.Add(item.Id, (target, gui.Register(target)));
         }

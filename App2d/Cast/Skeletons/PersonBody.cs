@@ -14,7 +14,7 @@ namespace App2d.Cast.Skeletons;
 /// </summary>
 public static class PersonBody
 {
-    private const string InkColor = "#222b32";
+    private const string InkColor = Paints.Ink;
     private const float LimbWidth = 0.045f;
     private static readonly RenderMaterial2D Ink = new() { Fill = InkColor, StrokeWidth = LimbWidth };
 
@@ -43,15 +43,8 @@ public static class PersonBody
     /// <summary>The standard body.</summary>
     public static ImmutableArray<Attachment> Standard { get; } = Build();
 
-    /// <summary>
-    /// A body for a build of the skeleton; pass the same <paramref name="torso"/> and <paramref name="width"/> as
-    /// <see cref="PersonSkeleton.Build"/>. <paramref name="head"/> scales the head alone. Colours are "#rrggbb". Each piece
-    /// takes its place in the drawing order from its joint; the head sits in front of its own, and hands and feet just in
-    /// front of their limbs. <paramref name="spottedHide"/> paints the torso as a spotted hide worn over one shoulder.
-    /// </summary>
     public static ImmutableArray<Attachment> Build(float torso = 1, float width = 1, float head = 1, string skin = "#fff8e7", string shirt = "#d8e9db", bool spottedHide = false)
     {
-        // Every filled piece is outlined in ink; hands and feet more finely than the head and torso.
         static RenderMaterial2D Filled(string fill, float outline) => new() { Fill = fill, Outline = new(InkColor, outline) };
         var limbInk = width == 1 ? Ink : new RenderMaterial2D { Fill = InkColor, StrokeWidth = LimbWidth * Math.Clamp(width, .75f, 1.5f) };
         var handScale = Math.Clamp(width, .85f, 1.3f);
@@ -59,27 +52,25 @@ public static class PersonBody
         Vector2f size = new(0.36f * width, 0.68f * torso), lift = new(0, 0.32f * torso);
         var hand = Ellipse2D.Create(new Vector2f(0.043f, 0.055f) * handScale, new Vector2f(0, -0.014f) * handScale);
         var foot = Ellipse2D.Create(new Vector2f(0.088f, 0.024f) * footScale, new Vector2f(0.044f, 0) * footScale);
+        ImmutableArray<RenderEffect2D> torsoEffects = spottedHide
+            ? [new ClippedMarkingsEffect([.. SpottedHide.Select(mark =>
+                new PaintPatch(mark.Fill, [.. mark.Corners.Select(corner => corner * size + lift)]))])]
+            : [];
         return
         [
-            new JointPath("chest-head", [Chest, Head], limbInk),
-            new JointPath("left-arm", [LeftShoulder, LeftElbow, LeftHand], limbInk),
-            new JointPath("left-leg", [LeftHip, LeftKnee, LeftFoot], limbInk),
-            new JointPath("right-arm", [RightShoulder, RightElbow, RightHand], limbInk),
-            new JointPath("right-leg", [RightHip, RightKnee, RightFoot], limbInk),
-            new MountedShape("body", BodyArt, SimplePolygon2D.Create(Torso.Select(corner => corner * size + lift)), Filled(shirt, 0.045f))
-            {
-                Collision = CollisionMask.Hurt,
-                Effects = spottedHide ? [new ClippedMarkingsEffect([.. SpottedHide.Select(mark =>
-                    new PaintPatch(mark.Fill, [.. mark.Corners.Select(corner => corner * size + lift)]))])] : [],
-            },
-            new MountedShape("head", HeadArt, Ellipse2D.Create(new Vector2f(0.28f, 0.29f) * head), Filled(skin, 0.045f), -0.12f)
-            {
-                Collision = CollisionMask.Hurt,
-            },
-            new MountedShape("left-hand", LeftHandArt, hand, Filled(skin, 0.012f), -0.004f) { Collision = CollisionMask.Attack },
-            new MountedShape("right-hand", RightHandArt, hand, Filled(skin, 0.012f), -0.004f) { Collision = CollisionMask.Attack },
-            new MountedShape("left-foot", LeftFootArt, foot, Filled(skin, 0.012f), -0.004f) { Collision = CollisionMask.Hurt },
-            new MountedShape("right-foot", RightFootArt, foot, Filled(skin, 0.012f), -0.004f) { Collision = CollisionMask.Hurt },
+            Attachment.Limb("chest-head", [Chest, Head], limbInk),
+            Attachment.Limb("left-arm", [LeftShoulder, LeftElbow, LeftHand], limbInk),
+            Attachment.Limb("left-leg", [LeftHip, LeftKnee, LeftFoot], limbInk),
+            Attachment.Limb("right-arm", [RightShoulder, RightElbow, RightHand], limbInk),
+            Attachment.Limb("right-leg", [RightHip, RightKnee, RightFoot], limbInk),
+            Attachment.Shape("body", BodyArt, SimplePolygon2D.Create(Torso.Select(corner => corner * size + lift)),
+                Filled(shirt, 0.045f), effects: torsoEffects, collision: CollisionMask.Hurt),
+            Attachment.Shape("head", HeadArt, Ellipse2D.Create(new Vector2f(0.28f, 0.29f) * head),
+                Filled(skin, 0.045f), layer: -0.12f, collision: CollisionMask.Hurt),
+            Attachment.Shape("left-hand", LeftHandArt, hand, Filled(skin, 0.012f), layer: -0.004f, collision: CollisionMask.Attack),
+            Attachment.Shape("right-hand", RightHandArt, hand, Filled(skin, 0.012f), layer: -0.004f, collision: CollisionMask.Attack),
+            Attachment.Shape("left-foot", LeftFootArt, foot, Filled(skin, 0.012f), layer: -0.004f, collision: CollisionMask.Hurt),
+            Attachment.Shape("right-foot", RightFootArt, foot, Filled(skin, 0.012f), layer: -0.004f, collision: CollisionMask.Hurt),
         ];
     }
 }

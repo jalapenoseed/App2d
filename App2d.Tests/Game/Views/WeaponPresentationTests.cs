@@ -68,9 +68,9 @@ public sealed class WeaponPresentationTests
         views.Update(arsenal.Shots, true);
 
         var part = WeaponCatalog.Get(weapon).Part!;
-        var visual = Assert.IsType<CharacterVisual2D>(Assert.Single(scene));
+        var visual = Assert.IsType<GraphicVisual2D>(Assert.Single(scene));
         Assert.True(visual.IsVisible);
-        Assert.Equal(part.Bind(0).Select(piece => piece.Name), visual.Drawn.Select(piece => piece.Name));
+        Assert.Same(part.Visual, visual.Graphic);
         // Its middle is where the shot is, and a pointed one is turned the way it flies.
         var placed = visual.LocalToWorld;
         Assert.InRange((placed.TransformPoint(part.Bounds().Center) - shot.Position).Length(), 0, .01f);

@@ -10,23 +10,21 @@ using System.Collections.Immutable;
 namespace App2d.Core.Rendering.Characters;
 
 /// <summary>
-/// A character as it is drawn: a pose and the pieces to paint on it. Whoever plays the character hands over the same pose its
+/// A character as it is drawn: a pose and the attachments painted on it. Whoever plays the character hands over the same pose its
 /// colliders were placed from, so what is drawn is what was hit. <see cref="Pose"/>'s transform places and orients the character,
 /// and <see cref="Scale"/> turns character units into world units.
-/// <para>
-/// Its pieces are layered against each other by depth, each on the layer its attachment gives it, in a depth layer of the
-/// character's own: nothing else in the scene is ever drawn between two pieces of one character.
-/// </para>
 /// </summary>
 public sealed class CharacterVisual2D : IRenderable2D
 {
     public CharacterPose? Pose { get; set; }
-    /// <summary>The pieces painted on the pose. Whoever plays the character clears and refills this list each frame.</summary>
+    /// <summary>The attachments painted on the pose. Whoever plays the character clears and refills this list each frame.</summary>
     public List<Attachment> Drawn { get; } = [];
     /// <summary>Live effects applied in order to the complete posed mesh.</summary>
     public ImmutableArray<MeshVertexEffect2D> VertexEffects { get; set; } = [];
     /// <summary>A live blade trail in the character's own space, drawn behind it.</summary>
     public BladeSwoosh? Swoosh { get; set; }
+    /// <summary>Additional dynamic trails or overlays drawn into the character's depth layer before its attachments.</summary>
+    public List<IMeshOverlay> Underlays { get; } = [];
     /// <summary>World units per character unit.</summary>
     public float Scale
     {
@@ -47,19 +45,10 @@ public sealed class CharacterVisual2D : IRenderable2D
 
     internal bool MayDrawIn(Rect2f visibleBounds)
     {
-        if (WorldBounds.Intersects(visibleBounds)) return true;
-        // A vertex effect may move artwork arbitrarily far outside the authored extent.
-        if (!VertexEffects.IsDefaultOrEmpty) return true;
+        if (WorldBounds.Intersects(visibleBounds) || !VertexEffects.IsDefaultOrEmpty) return true;
         foreach (var piece in Drawn)
         {
-            ReadOnlySpan<RenderEffect2D> effects = piece switch
-            {
-                MountedShape shape => shape.Effects.AsSpan(),
-                SkinnedShape skin => skin.Effects.AsSpan(),
-                _ => []
-            };
-            foreach (var effect in effects)
-                if (effect is VertexEffect2D) return true;
+            if (piece.Visual.HasVertexEffects) return true;
         }
         return false;
     }

@@ -204,32 +204,26 @@ internal sealed class ResourceBrowserUi(GameResources resources)
 
             case CharacterPart part:
                 var bounds = part.Bounds();
-                ImGui.TextUnformatted($"Pieces: {part.Pieces.Length}   Bounds: ({bounds.Size.X:0.###} x {bounds.Size.Y:0.###})");
+                var summary = new List<(string Label, RenderMaterial2D? Material)>();
+                part.Visual.CollectSummary(summary);
+                ImGui.TextUnformatted($"Visual primitives: {summary.Count}   Bounds: ({bounds.Size.X:0.###} x {bounds.Size.Y:0.###})");
                 if (part.Tip is { } tip) ImGui.TextUnformatted($"Tip: ({tip.X:0.###}, {tip.Y:0.###})");
+                if (part.Guard is { } guard) ImGui.TextUnformatted($"Guard: ({guard.X:0.###}, {guard.Y:0.###})");
                 if (part.LaunchPoint is { } launchPoint) ImGui.TextUnformatted($"Launch point: ({launchPoint.X:0.###}, {launchPoint.Y:0.###})");
-                var effectiveColliders = part.EffectiveColliders();
-                if (effectiveColliders.Length > 0)
+                if (!part.Colliders.IsDefaultOrEmpty)
                 {
-                    ImGui.TextUnformatted("Colliders: " + string.Join(", ", effectiveColliders.Select(c =>
+                    ImGui.TextUnformatted("Colliders: " + string.Join(", ", part.Colliders.Select(c =>
                         $"{c.Name} [0x{c.Collision.Bits:X}, {c.Shape.Kind}]")));
                 }
-                foreach (var piece in part.Pieces)
+                for (var i = 0; i < summary.Count; i++)
                 {
-                    if (piece.Material.FillColor is { } pieceFill)
+                    var (label, material) = summary[i];
+                    if (material?.FillColor is { } pieceFill)
                     {
-                        ImGui.ColorButton("##" + piece.Name, ToVec4(pieceFill), ImGuiColorEditFlags.NoTooltip, new Vector2(14, 14) * Ui.Scale);
+                        ImGui.ColorButton($"##part-swatch-{i}", ToVec4(pieceFill), ImGuiColorEditFlags.NoTooltip, new Vector2(14, 14) * Ui.Scale);
                         ImGui.SameLine();
                     }
-                    var kind = piece switch
-                    {
-                        PartShape { Thickness: > 0 and var t } s => $"2D {s.Shape.Kind} extruded {t:0.###}",
-                        PartShape s => $"2D {s.Shape.Kind} (flat)",
-                        PartPath p => $"Path ({p.Points.Length} pts)",
-                        PartSolid m => $"3D Mesh ({m.Solid.FaceCount} tris)",
-                        _ => piece.GetType().Name
-                    };
-                    var role = !piece.Collision.IsEmpty ? $" [collision 0x{piece.Collision.Bits:X}]" : "";
-                    ImGui.TextUnformatted($"{piece.Name}: {kind} @ layer {piece.Layer:0.###}{role}");
+                    ImGui.TextUnformatted(label);
                 }
                 break;
 

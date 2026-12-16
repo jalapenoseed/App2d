@@ -1,11 +1,9 @@
-using App2d.Core.Rendering;
+namespace App2d.Core.Rendering;
 
-namespace App2d.Core.Characters.Attachments;
-
-/// <summary>The plain materials attachments are painted with.</summary>
+/// <summary>Plain material presets for filled, edged, and stroked artwork.</summary>
 public static class Paints
 {
-    /// <summary>The near-black every character is outlined in.</summary>
+    /// <summary>The near-black outline ink shared across characters and props.</summary>
     public const string Ink = "#222b32";
 
     /// <summary>A plain fill, edged in ink unless told otherwise; a stroke width makes it a line.</summary>

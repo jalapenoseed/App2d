@@ -1,19 +1,16 @@
-using App2d.Core.Characters;
 using App2d.Core.Characters.Attachments;
 using App2d.Core.Geometry.Primitives.Operations;
 using App2d.Core.Geometry.Shapes;
 using App2d.Core.Mathematics.Transforms;
 using App2d.Core.Rendering;
-using App2d.Core.Rendering.Characters;
 using App2d.Core.Rendering.Textures;
 using App2d.Simulation.Combat;
-using App2d.Views.Hero;
 
 namespace App2d.Views.Combat;
 
 /// <summary>
-/// Draws one shooter's shots in flight: an enemy's, or the player's. A shot that is a part, such as a rock or a spear, is
-/// drawn as that part with its middle where the shot is; any other is an arrow. A pointed one is turned the way it flies.
+/// Draws one shooter's shots in flight: an enemy's, or the player's. A shot carrying a <see cref="CharacterPart"/> (such as a
+/// rock or spear) renders its standalone <see cref="RenderGraphic"/> directly with <see cref="GraphicVisual2D"/>; any other is an arrow.
 /// </summary>
 internal sealed class ShotViews(Scene2D scene, TextureCache2D textures) : IDisposable
 {
@@ -52,13 +49,12 @@ internal sealed class ShotViews(Scene2D scene, TextureCache2D textures) : IDispo
         }
     }
 
-    /// <summary>One shot's drawing, kept and used again for the next shot of the same kind.</summary>
     private sealed class View
     {
         private readonly Scene2D _scene;
         private readonly CharacterPart? _part;
         private readonly Vector2f _size, _middle;
-        private readonly CharacterVisual2D? _thing;
+        private readonly GraphicVisual2D? _thing;
         private readonly WorldObject2D? _arrow;
 
         public View(Scene2D scene, TextureCache2D textures, Shot shot)
@@ -69,8 +65,7 @@ internal sealed class ShotViews(Scene2D scene, TextureCache2D textures) : IDispo
             if (shot.Part is { } part)
             {
                 _middle = part.Bounds().Center;
-                _thing = new() { Pose = CharacterPose.Rest(Wardrobe.IconSkeleton), Scale = shot.Scale };
-                _thing.Drawn.AddRange(part.Bind(0));
+                _thing = new(part.Visual) { Scale = shot.Scale };
                 scene.Add(_thing, DrawLayers.Shots);
             }
             else
@@ -86,10 +81,9 @@ internal sealed class ShotViews(Scene2D scene, TextureCache2D textures) : IDispo
         {
             if (_thing is { } thing)
             {
-                // The part is drawn about its own middle, so that is put where the shot is.
                 var axis = shot.Pointed && shot.Velocity.LengthSquared() > 0 ? Vector2f.Normalize(shot.Velocity) : Vector2f.UnitX;
                 var middle = axis * _middle.X + new Vector2f(-axis.Y, axis.X) * _middle.Y;
-                thing.Pose!.Transform = Similarity2D.FromAxis(shot.Position / thing.Scale - middle, axis);
+                thing.Transform = Similarity2D.FromAxis(shot.Position / thing.Scale - middle, axis);
                 thing.IsVisible = true;
             }
             else

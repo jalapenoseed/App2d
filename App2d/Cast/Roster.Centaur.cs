@@ -1,13 +1,13 @@
 using App2d.Animation;
 using App2d.Cast.Clips;
+using App2d.Cast.Skeletons;
 using App2d.Core.Animation;
 using App2d.Core.Characters.Attachments;
 using App2d.Core.Geometry.Shapes;
+using App2d.Core.Kinematics;
 using App2d.Core.Rendering;
-using App2d.Cast.Skeletons;
 using App2d.Simulation.Enemies;
 using App2d.Simulation.Player;
-using App2d.Core.Kinematics;
 using CentaurRig = App2d.Cast.Skeletons.Centaur;
 
 namespace App2d.Cast;
@@ -29,7 +29,6 @@ public static partial class Roster
 
     private static EnemyType CreateCentaur(GameResources resources, WeaponId weapon, bool winged = false)
     {
-        // Wings keep the centaur's numbering, so everything below is the same with or without them.
         var wings = winged ? Wings.OnCentaur : null;
         var graft = CentaurRig.Graft;
         var item = resources.Get<WeaponDefinition>(weapon.Id);
@@ -41,9 +40,11 @@ public static partial class Roster
         var chargeThrust = AimThrust(thrust, mount, 2f);
         var horseScrape = CentaurRig.Horse(QuadrupedClips.QuadrupedScrape);
         var riderGear = Attachment.Renumbered(
-            [.. resources.Get<CharacterPart>("armor/plate-cuirass").Bind(PersonSkeleton.BodyArt),
-                .. resources.Get<CharacterPart>("armor/plate-pauldron").Bind(PersonSkeleton.RightShoulderArt),
-                .. PersonWardrobe.WildHair(PersonSkeleton.HeadArt, PersonWardrobe.HairBrown)],
+            [
+                resources.Get<CharacterPart>("armor/plate-cuirass").Bind(PersonSkeleton.BodyArt),
+                resources.Get<CharacterPart>("armor/plate-pauldron").Bind(PersonSkeleton.RightShoulderArt),
+                PersonWardrobe.WildHair(PersonSkeleton.HeadArt, PersonWardrobe.HairBrown),
+            ],
             graft.Guest, CentaurRig.RiderScale);
         var bowAttack = CentaurRig.Person(PersonClips.BowAttack);
         var character = new Combatant
@@ -125,20 +126,17 @@ public static partial class Roster
         { Health = archer ? 16 : 28, KnockbackResistance = 3.4f, EditorColor = new(130, 185, 165) };
     }
 
-    private static Attachment PaintCoat(Attachment piece) => piece switch
-    {
-        MountedShape { Material.Fill: "#79bdb0" } horse => horse with
+    private static Attachment PaintCoat(Attachment piece) => piece.MapStyle(
+        material => material.Fill switch
         {
-            Material = horse.Material with { Fill = "#b67f61" },
-            Effects = [.. horse.Effects.Select(effect => effect is ClippedMarkingsEffect coat
-                ? coat with { Markings = [.. coat.Markings.Select(mark => mark with { Fill = "#7b5248" })] }
-                : effect)],
+            "#79bdb0" => material with { Fill = "#b67f61" },
+            "#527f78" => material with { Fill = "#775348" },
+            _ => material
         },
-        MountedShape { Material.Fill: "#527f78" } horse => horse with { Material = horse.Material with { Fill = "#775348" } },
-        _ => piece,
-    };
+        effect => effect is ClippedMarkingsEffect coat
+            ? coat with { Markings = [.. coat.Markings.Select(mark => mark.Fill == "#397783" ? mark with { Fill = "#7b5248" } : mark)] }
+            : effect);
 
-    // Keep the borrowed arm and chest motion. Aim the spear down from the taller rig and stretch the windup for the rush.
     private static SkeletonClip2D AimThrust(SkeletonClip2D source, MountId mount, float timeScale) =>
         new(source.Name, source.Duration * timeScale)
         {

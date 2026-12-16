@@ -50,6 +50,19 @@ public sealed class LayeredMesh(int initialCapacity = 32768)
     private readonly TriangleMeshBuilder3D<LayeredVertex, Surface, VertexFactory> _geometry = new(initialCapacity);
     private VertexPositionColorTexture[] _buffer = [];
     private long _bufferVersion = -1;
+    private LayerDepth _depth = LayerDepth.Cutout;
+
+    /// <summary>How each vertex's <see cref="LayeredVertex.Layer"/> and local Z combine into a depth value.</summary>
+    public LayerDepth Depth
+    {
+        get => _depth;
+        set
+        {
+            if (_depth == value) return;
+            _depth = value;
+            _bufferVersion = -1;
+        }
+    }
 
     /// <summary>Layer offset for subsequently emitted primitives. It never changes positions or bounds.</summary>
     public float Layer { get; set; }
@@ -73,7 +86,7 @@ public sealed class LayeredMesh(int initialCapacity = 32768)
                 for (var i = 0; i < Count; i++)
                 {
                     var v = Vertices[i];
-                    var vertPos = new Vector3f(v.Position.XY, v.Layer + v.Position.Z * PhysicalDepthScale);
+                    var vertPos = new Vector3f(v.Position.XY, _depth.ToDepth(v.Layer, v.Position.Z));
                     _buffer[i] = new VertexPositionColorTexture(vertPos.ToXnaVector3(), v.Color, v.TextureCoordinate);
                 }
                 _bufferVersion = Version;
@@ -373,11 +386,18 @@ public sealed class LayeredMesh(int initialCapacity = 32768)
         Layer = layer;
     }
 
-    /// <summary>Copies real positions to the generic 3D renderer without adding drawing layers to Z.</summary>
-    public void CopySpatialTo(TriangleMeshBuilder3D<VertexPositionColorTexture, Color4b, ColoredVertexFactory> destination)
+    /// <summary>
+    /// Copies vertices into a real 3D mesh for <see cref="Renderer3D"/>, converting each vertex's draw layer and local Z
+    /// into right-handed world Z via <paramref name="depth"/> (defaulting to <see cref="LayerDepth.Real3D"/>).
+    /// </summary>
+    public void CopySpatialTo(TriangleMeshBuilder3D<VertexPositionColorTexture, Color4b, ColoredVertexFactory> destination, LayerDepth? depth = null)
     {
+        var mapping = depth ?? LayerDepth.Real3D;
         destination.Clear();
         foreach (var v in Vertices)
-            destination.Vertex(v.Position, v.Color, new(v.TextureCoordinate.X, v.TextureCoordinate.Y));
+        {
+            var worldPos = new Vector3f(v.Position.XY, mapping.ToWorldZ(v.Layer, v.Position.Z));
+            destination.Vertex(worldPos, v.Color, new(v.TextureCoordinate.X, v.TextureCoordinate.Y));
+        }
     }
 }

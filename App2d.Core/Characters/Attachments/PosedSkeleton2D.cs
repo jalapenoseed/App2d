@@ -6,16 +6,26 @@ namespace App2d.Core.Characters.Attachments;
 
 /// <summary>
 /// A skeleton in a pose, as painting needs it: every joint's transform in the skeleton's own space, and optionally each
-/// joint's place in the drawing order and how each mount is turned out of the plane. Leave either of those out and the
-/// joints keep their resting layers and the mounts lie flat.
+/// joint's place in the drawing order, how each mount is turned out of the plane, and any active slot states and clock.
 /// </summary>
-public readonly ref struct PosedSkeleton2D(Skeleton2D skeleton, ReadOnlySpan<RigidTransform2D> world, ReadOnlySpan<float> layers = default, ReadOnlySpan<Quaternion> mountRotations = default)
+public readonly ref struct PosedSkeleton2D(
+    Skeleton2D skeleton,
+    ReadOnlySpan<RigidTransform2D> world,
+    ReadOnlySpan<float> layers = default,
+    ReadOnlySpan<Quaternion> mountRotations = default,
+    IReadOnlyDictionary<string, string>? states = null,
+    float clock = 0)
 {
     public Skeleton2D Skeleton { get; } = skeleton;
     public ReadOnlySpan<RigidTransform2D> World { get; } = world;
     public ReadOnlySpan<float> Layers { get; } = layers;
     /// <summary>Each mount's rotation out of the plane, as a unit quaternion; the identity lies flat.</summary>
     public ReadOnlySpan<Quaternion> MountRotations { get; } = mountRotations;
+    public IReadOnlyDictionary<string, string>? States { get; } = states;
+    public float Clock { get; } = clock;
+
+    /// <summary>The state selected for <paramref name="slot"/>, or null when unkeyed.</summary>
+    public string? StateOf(string slot) => States is not null && States.TryGetValue(slot, out var state) ? state : null;
 
     /// <summary>A joint's place in the drawing order; smaller is nearer the viewer.</summary>
     public float LayerOf(JointId joint) => Layers.IsEmpty ? Skeleton.RestLayers[(int)joint] : Layers[(int)joint];

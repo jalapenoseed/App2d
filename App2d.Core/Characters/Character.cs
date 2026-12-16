@@ -6,29 +6,57 @@ using System.Collections.Immutable;
 namespace App2d.Core.Characters;
 
 /// <summary>
-/// A thing worn or held: its drawn pieces on a mount. <see cref="LaunchPoint"/> is the point what it shoots or throws leaves it from, in that
-/// mount's axes. <see cref="Behind"/> is what is drawn in its place while the character is seen from behind, such as the
-/// back of its hair.
+/// A thing worn or held on a mount. <see cref="LaunchPoint"/> is the local point projectiles leave from in that mount's axes.
+/// <see cref="Behind"/> is drawn in place of <see cref="Pieces"/> while the character is seen from behind (for example, back hair, or empty to hide a face).
 /// </summary>
-public sealed record Worn(string Name, MountId Mount, ImmutableArray<Attachment> Pieces, Vector2f? LaunchPoint = null, ImmutableArray<Attachment> Behind = default)
+public sealed record Worn(
+    string Name,
+    MountId Mount,
+    ImmutableArray<Attachment> Pieces,
+    Vector2f? LaunchPoint = null,
+    ImmutableArray<Attachment> Behind = default)
 {
+    public Worn(string name, MountId mount, Attachment piece, Vector2f? LaunchPoint = null, ImmutableArray<Attachment> Behind = default)
+        : this(name, mount, [piece], LaunchPoint, Behind) { }
+
     /// <summary>Forward at the launch point, in the mount's axes.</summary>
     public Vector2f LaunchDirection { get; init; } = Vector2f.UnitX;
-    public AnimatedAttachment? Animation { get; init; }
-    /// <summary>Additional part colliders (such as an offset shield-bash sensor) carried with this worn item.</summary>
-    public ImmutableArray<ResolvedPartCollider> ExtraColliders { get; init; } = [];
+    /// <summary>When set, this item is only drawn while <see cref="Name"/>'s slot state equals this value.</summary>
+    public string? VisibleInState { get; init; }
 
-    /// <summary>Draw this item in the state selected by the pose, including any ambient animation.</summary>
+    public bool HasState(string state)
+    {
+        if (VisibleInState is { } required) return state.Length == 0 || state == required || state == "stowed";
+        if (state.Length == 0) return Pieces.Any(p => p.Visual.StateSlot == Name);
+        foreach (var piece in Pieces)
+            if (piece.Visual.HasState(state)) return true;
+        return false;
+    }
+
+    /// <summary>Appends this item's attachments for the current pose and view direction.</summary>
     public void AppendDrawn(List<Attachment> drawn, CharacterPose pose)
     {
-        if (pose.SeenFromBehind && !Behind.IsDefault) drawn.AddRange(Behind.AsSpan());
-        else if (Animation is { } animation) animation.AppendSample(drawn, pose.AttachmentState(Name), pose.Clock);
-        else drawn.AddRange(Pieces.AsSpan());
+        if (pose.SeenFromBehind && !Behind.IsDefault)
+        {
+            drawn.AddRange(Behind.AsSpan());
+            return;
+        }
+        var state = pose.AttachmentState(Name);
+        if (VisibleInState is { } required && state != required) return;
+        if (state is { Length: 0 })
+        {
+            foreach (var piece in Pieces)
+            {
+                if (piece.Visual.StateSlot != Name) drawn.Add(piece);
+            }
+            return;
+        }
+        drawn.AddRange(Pieces.AsSpan());
     }
 }
 
 /// <summary>
-/// What a character looks like and how it moves: a skeleton, what is drawn on it and the clips it plays by role. One is made
+/// What a character looks like and how it moves: a skeleton, what is attached to it, and the clips it plays by role. One is made
 /// per kind of character and shared by every one of that kind.
 /// </summary>
 public class Character
@@ -45,24 +73,18 @@ public class Character
     public SkeletonClip2D? Clip(string role) => Roles.GetValueOrDefault(role);
     private float? _height;
 
-    /// <summary>How tall the body is drawn at rest, from the feet to the top of its highest shape: what a character is scaled by to fit a size in the world.</summary>
+    /// <summary>How tall the body is drawn at rest, from the feet to the top of its highest visual: what a character is scaled by to fit a size in the world.</summary>
     public float Height => _height ??= RestHeight();
 
     private float RestHeight()
     {
         var points = new List<Vector2f>();
         var world = Skeleton.RestWorld.AsSpan();
-        foreach (var piece in Body)
-        {
-            if (piece is MountedShape shape) shape.Trace(Skeleton, world, points);
-            else if (piece is JointPath path) path.Trace(world, points);
-        }
-        return points.Count == 0 ? 1 : points.Max(point => point.Y);
+        foreach (var piece in Body) piece.TraceRest(Skeleton, world, points);
+        return points.Count == 0 ? 1 : points.Max(static point => point.Y);
     }
 
-    /// <summary>
-    /// Everything drawn for a pose: the body and the worn items that pass <paramref name="shows"/>.
-    /// </summary>
+    /// <summary>Everything drawn for a pose: the body and the worn items that pass <paramref name="shows"/>.</summary>
     public ImmutableArray<Attachment> Drawn(CharacterPose pose, Func<Worn, bool>? shows = null)
     {
         var drawn = new List<Attachment>();
@@ -92,7 +114,7 @@ public class Character
     {
         foreach (var item in Worn)
         {
-            if (item.Name == slot && item.Animation?.HasState(state) == true) return true;
+            if (item.Name == slot && item.HasState(state)) return true;
         }
         return false;
     }
