@@ -417,6 +417,61 @@ public sealed class CharacterTests
     }
 
     [Fact]
+    public void AGraftScalesAMountedGroupOnce()
+    {
+        var near = RenderGraphic.Shape(Triangle2D.Create(new(0, 0), new(1, 0), new(0, 1)), new() { Fill = "#0000ff" });
+        var far = RenderGraphic.Shape(Triangle2D.Create(new(2, 0), new(3, 0), new(2, 1)), new() { Fill = "#ff0000" });
+        var grouped = new Attachment("pair", PosedGraphic.Group(PosedGraphic.Mount(0, near), PosedGraphic.Mount(0, far)), Mount: 0);
+        var placed = Assert.IsType<Attachment>(grouped.Renumbered(new([], [], [(MountId)1]), 2));
+        Assert.Equal(2, placed.LocalTransform.Scale);
+        var items = Assert.IsType<PosedGraphic.GroupPosedGraphic>(placed.Visual).Items;
+        Assert.Same(near, Assert.IsType<PosedGraphic.MountedGraphic>(items[0]).Graphic);
+        Assert.Same(far, Assert.IsType<PosedGraphic.MountedGraphic>(items[1]).Graphic);
+        Assert.Equal((MountId)1, Assert.IsType<PosedGraphic.MountedGraphic>(items[1]).At);
+    }
+
+    [Fact]
+    public void LimbsAndSkinsTakeTheAttachmentTransform()
+    {
+        var skeleton = new Skeleton2D(new Joint2D("hip", Skeleton2D.NoParent, default), new Joint2D("knee", (JointId)0, new(new(0, -2))))
+        {
+            Mounts = [Mount2D.On("hip", 0), Mount2D.On("knee", (JointId)1)]
+        };
+        var pose = CharacterPose.Rest(skeleton);
+        var shift = Similarity2D.FromTranslation(new(5, 0));
+
+        var limb = Attachment.Limb("leg", [0, (JointId)1], new() { Fill = "#0000ff", StrokeWidth = .2f }).Transformed(shift);
+        List<Vector2f> traced = [];
+        limb.TraceRest(skeleton, pose.World, traced);
+        Assert.Equal([new Vector2f(5, 0), new Vector2f(5, -2)], traced);
+        var mesh = new LayeredMesh();
+        limb.Paint(mesh, pose.Posed);
+        Assert.All(mesh.Vertices.ToArray(), v => Assert.InRange(v.Position.X, 4.8f, 5.2f));
+
+        var outline = SimplePolygon2D.Create([new(0, 0), new(1, 0), new(0, 1)]);
+        var skin = Attachment.Skin("web", outline, [new(0, new(0, 0)), new(0, new(1, 0)), new((MountId)1, new(0, 1))], new() { Fill = "#ff0000" }).Transformed(shift);
+        mesh = new LayeredMesh();
+        skin.Paint(mesh, pose.Posed);
+        var corners = mesh.Vertices.ToArray().Select(v => v.Position.XY).ToArray();
+        Assert.Contains(new Vector2f(5, 0), corners);
+        Assert.Contains(new Vector2f(6, 0), corners);
+        Assert.Contains(new Vector2f(5, -1), corners);
+    }
+
+    [Fact]
+    public void AGraphicThatHasMeasuredItselfStillEqualsOneThatHasNot()
+    {
+        var shape = Triangle2D.Create(new(0, 0), new(1, 0), new(0, 1));
+        var material = new RenderMaterial2D { Fill = "#0000ff" };
+        var measured = RenderGraphic.Shape(shape, material, thickness: .5f);
+        var fresh = RenderGraphic.Shape(shape, material, thickness: .5f);
+        Assert.Equal(1, measured.Bounds.Max.X);
+        Assert.False(measured.IsPlanar);
+        Assert.Equal(fresh, measured);
+        Assert.Equal(fresh.GetHashCode(), measured.GetHashCode());
+    }
+
+    [Fact]
     public void ExtrudedBindingsReuseTheSolidAndScaleItsDepthBeforeTheMountTilts()
     {
         var shape = Triangle2D.Create(new(0, 0), new(3, 0), new(1, 2));

@@ -83,6 +83,7 @@ public sealed record CharacterCollider(string Name, CollisionMask Collision, Sha
         }
         else
         {
+            // The mount's X axis as seen in the plane; pointing straight at the viewer it has no direction there, and faces forward.
             var frame = pose.MountFrame(Mount);
             var flat = frame.XAxis.XY;
             var axis = flat.LengthSquared() > 1e-8f ? Vector2f.Normalize(flat) : Vector2f.UnitX;
@@ -91,6 +92,7 @@ public sealed record CharacterCollider(string Name, CollisionMask Collision, Sha
             var origin = frame.TransformPoint(new(Offset, 0)).XY;
             local = Similarity2D.FromAxis(origin, axis, mirror: flipped);
         }
+        // Body attacks can lock their facing at wind-up. Animated attachments always follow the visible pose.
         var root = pose.Transform;
         if (Joint == JointId.None && Mount == MountId.None && bodyMirror is { } mirror)
             root = root.WithMirrored(mirror);
@@ -99,12 +101,18 @@ public sealed record CharacterCollider(string Name, CollisionMask Collision, Sha
     }
 }
 
+/// <summary>
+/// A stretch of an action during which one attack collider can hit, from <see cref="Start"/> up to but not including
+/// <see cref="Finish"/>, in seconds. One play of the action hits each target once per <see cref="Group"/>, however many of
+/// the target's colliders it crosses.
+/// </summary>
 public sealed record HitWindow(string Group, float Start, float Finish, string Collider, Strike Strike)
 {
     public ActionWindow Window => new(Start, Finish);
     public bool Active(double previous, double now) => Window.Active(previous, now);
 }
 
+/// <summary>Open from Start up to but excluding Finish. A step can cross the whole window.</summary>
 public readonly record struct ActionWindow(float Start, float Finish)
 {
     public bool Active(double previous, double now) => previous < Finish && now >= Start;
@@ -118,6 +126,7 @@ public readonly record struct ActionWindow(float Start, float Finish)
     }
 }
 
+/// <summary>Convert one action's authored times to gameplay seconds at a fixed playback speed.</summary>
 internal readonly record struct ActionTiming
 {
     public CharacterAction Action { get; }
@@ -140,15 +149,28 @@ internal readonly record struct ActionTiming
         Speed == 1 ? window : new(Seconds(window.Start), Seconds(window.Finish));
 }
 
+/// <summary>The action as performed, including any equipment changes. Collider names in
+/// its windows refer to this set for the entire play, even when the next action is queued.</summary>
 internal readonly record struct ResolvedAction(ActionTiming Timing, ImmutableArray<CharacterCollider> Colliders);
 
+/// <summary>Something that happens at a moment of an action: a sound, a shot leaving the hand, a guard opening.</summary>
 public sealed record ActionCue(string Name, float Seconds, string? Sound = null);
 
+/// <summary>
+/// What a weapon or an action launches: an arrow, a rock, a spear, a spell. With a flight time it is lobbed to land on its
+/// target after that long; otherwise it leaves at its speed, rising by its loft. One that is <see cref="Pointed"/> flies
+/// point first, turned the way it goes.
+/// </summary>
 public sealed record Projectile(Vector2f Size, Strike Strike, float Speed = 8, float Lifetime = 3, float Gravity = 0, float FlightSeconds = 0, bool Pointed = false, float Loft = 0)
 {
+    /// <summary>The thing itself, drawn as it flies: the rock or spear that was in the hand. Without one, whoever shows the shot draws it.</summary>
     public CharacterPart? Part { get; init; }
 }
 
+/// <summary>
+/// Something a character does: a clip, the hits it opens and the things that happen along the way. With a
+/// <see cref="Mask"/> it plays over whatever the rest of the body is doing and fades in and out.
+/// </summary>
 public sealed record CharacterAction(string Name, SkeletonClip2D Clip)
 {
     public ImmutableArray<HitWindow> Hits { get; init; } = [];
@@ -157,10 +179,14 @@ public sealed record CharacterAction(string Name, SkeletonClip2D Clip)
     public SkeletonMask2D? Mask { get; init; }
     public float BlendIn { get; init; }
     public float BlendOut { get; init; }
+    /// <summary>Enemies keep the action and its momentum through nonlethal hits before this time.</summary>
     public float UninterruptibleUntil { get; init; }
+    /// <summary>The action another press goes on to while this one plays or its recovery still runs.</summary>
     public string? Next { get; init; }
+    /// <summary>The clip played once the action ends, when nothing else takes over.</summary>
     public SkeletonClip2D? Recovery { get; init; }
 
+    /// <summary>A combo can continue until the recovery puts the item away.</summary>
     public string? FollowUp(float sinceEnd)
     {
         if (Next is null) return null;
@@ -168,6 +194,7 @@ public sealed record CharacterAction(string Name, SkeletonClip2D Clip)
         return sinceEnd <= window ? Next : null;
     }
 
+    /// <summary>The first cue with this name, or null. It is asked every step, so it is found without a query that would allocate.</summary>
     public ActionCue? Cue(string name)
     {
         foreach (var cue in Cues)
@@ -180,6 +207,7 @@ public sealed record CharacterAction(string Name, SkeletonClip2D Clip)
     public ActionCue RequireCue(string name) => Cue(name)
         ?? throw new InvalidDataException($"Action '{Name}' has no '{name}' cue.");
 
+    /// <summary>How strongly a masked action shows at a time: fading in at its start and out at its end. One without a mask.</summary>
     public float Weight(double seconds)
     {
         if (Mask is null) return 1;
@@ -190,14 +218,22 @@ public sealed record CharacterAction(string Name, SkeletonClip2D Clip)
     }
 }
 
+/// <summary>
+/// A character that takes part in play: the actions it can take, the shape it moves through the world as and the shapes that
+/// follow it. One is made per kind and shared by every one of that kind in the world.
+/// </summary>
 public sealed class Combatant : Character
 {
     private ImmutableArray<CharacterCollider> _allColliders;
 
     public ImmutableArray<CharacterAction> Actions { get; init; } = [];
+
+    /// <summary>The shape it moves through the world as: feet at the origin.</summary>
     public required ConvexShape2D Movement { get; init; }
+    /// <summary>Additional non-visual sensors or hurtboxes beyond those the attachments of <see cref="Character.Body"/> and <see cref="Character.Worn"/> carry.</summary>
     public ImmutableArray<CharacterCollider> Colliders { get; init; } = [];
 
+    /// <summary>All functional colliders on this character: those the attachments of <see cref="Character.Body"/> and <see cref="Character.Worn"/> carry, plus <see cref="Colliders"/>.</summary>
     public ImmutableArray<CharacterCollider> AllColliders => _allColliders.IsDefault ? (_allColliders = CollectColliders()) : _allColliders;
 
     private ImmutableArray<CharacterCollider> CollectColliders()
@@ -244,7 +280,10 @@ public sealed class Combatant : Character
         return null;
     }
 
+    /// <summary>The first thing held that shoots or is thrown.</summary>
     private Worn? RangedWeapon => Worn.FirstOrDefault(w => w.LaunchPoint is not null);
+
+    /// <summary>The launch point and aim of the ranged weapon in world space. An aim directly toward the viewer falls back to forward.</summary>
 
     public (Vector2f Point, Vector2f Axis) LaunchPoint(CharacterPose pose)
     {

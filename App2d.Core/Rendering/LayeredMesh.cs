@@ -103,13 +103,17 @@ public sealed class LayeredMesh(int initialCapacity = 32768)
     internal void ApplyVertexEffects(ImmutableArray<MeshVertexEffect2D> effects, float time)
     {
         if (effects.IsDefaultOrEmpty || Count == 0) return;
+        TransformByEffects(effects, time);
+    }
 
+    // In a method of its own: the lambda captures its parameters, and that closure is made on entry, before any early
+    // return. Left in ApplyVertexEffects it cost every character 32 bytes a frame, effects or not.
+    private void TransformByEffects(ImmutableArray<MeshVertexEffect2D> effects, float time) =>
         _geometry.TransformVertices(vertex =>
         {
             foreach (var effect in effects.AsSpan()) vertex = effect.Apply(vertex, time);
             return vertex;
         }, static vertex => vertex.Position);
-    }
 
     /// <summary>Colours one freshly emitted fill or stroke along its local up axis, including the sides of wide strokes.</summary>
     internal void ApplyGradient(int first, RenderMaterial2D material, Color4b top, Vector3f up)

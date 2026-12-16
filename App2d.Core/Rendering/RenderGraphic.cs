@@ -390,13 +390,17 @@ public abstract record RenderGraphic : IValidatable
         float Thickness,
         ImmutableArray<RenderEffect2D> Effects) : RenderGraphic
     {
-        private IndexedMesh3D? _extruded;
-        private Rect2f? _bounds;
+        private Derived<IndexedMesh3D> _extruded;
+        private Derived<Rect2f> _bounds;
 
-        public IndexedMesh3D? ExtrudedSolid => Thickness > 0 ? _extruded ??= MeshGenerators3D.Extrude(Geometry, Thickness) : null;
+        // Get-only: the kept bounds and extrusion are worked out from these, so `with` must not be able to change them.
+        public Shape2D Geometry { get; } = Geometry;
+        public float Thickness { get; } = Thickness;
+
+        public IndexedMesh3D? ExtrudedSolid => Thickness <= 0 ? null : _extruded.TryGet(out var solid) ? solid : _extruded.Set(MeshGenerators3D.Extrude(Geometry, Thickness));
         public override bool IsPlanar => Thickness <= 0;
         public override bool HasVertexEffects => HasAnyVertexEffect(Effects);
-        public override Rect2f Bounds => _bounds ??= ShapeBounds2D.Calculate(Geometry);
+        public override Rect2f Bounds => _bounds.TryGet(out var bounds) ? bounds : _bounds.Set(ShapeBounds2D.Calculate(Geometry));
 
         public override void Paint(LayeredMesh mesh, Frame3D placement, float layer = 0, in RenderContext context = default)
         {
@@ -462,9 +466,13 @@ public abstract record RenderGraphic : IValidatable
         float Layer,
         bool Closed) : RenderGraphic
     {
-        private Rect2f? _bounds;
+        private Derived<Rect2f> _bounds;
 
-        public override Rect2f Bounds => _bounds ??= Rect2f.FromPoints(Points.AsSpan(), (Material.StrokeWidth ?? 0f) * .5f);
+        // Get-only: the kept bounds are worked out from the points and the stroke width.
+        public ImmutableArray<Vector2f> Points { get; } = Points;
+        public RenderMaterial2D Material { get; } = Material;
+
+        public override Rect2f Bounds => _bounds.TryGet(out var bounds) ? bounds : _bounds.Set(Rect2f.FromPoints(Points.AsSpan(), (Material.StrokeWidth ?? 0f) * .5f));
 
         public override void Paint(LayeredMesh mesh, Frame3D placement, float layer = 0, in RenderContext context = default) =>
             PaintStroke(mesh, Points.AsSpan(), placement, Material, layer + Layer, Closed);
@@ -480,7 +488,7 @@ public abstract record RenderGraphic : IValidatable
         public override RenderGraphic MapStyle(
             Func<RenderMaterial2D, RenderMaterial2D> mapMaterial,
             Func<RenderEffect2D, RenderEffect2D>? mapEffect = null) =>
-            this with { Material = mapMaterial(Material) };
+            new PathGraphic(Points, mapMaterial(Material), Layer, Closed) { Name = Name };
 
         public override void CollectSummary(List<(string Label, RenderMaterial2D? Material)> into) =>
             into.Add(($"{Name ?? "path"}: Path ({Points.Length} pts) @ layer {Layer:0.###}", Material));
@@ -500,10 +508,13 @@ public abstract record RenderGraphic : IValidatable
         RenderMaterial2D Material,
         float Layer) : RenderGraphic
     {
-        private Rect2f? _bounds;
+        private Derived<Rect2f> _bounds;
+
+        // Get-only: the kept bounds are worked out from the mesh.
+        public IndexedMesh3D Mesh { get; } = Mesh;
 
         public override bool IsPlanar => false;
-        public override Rect2f Bounds => _bounds ??= Rect2f.FromProjectedXY(Mesh.Vertices);
+        public override Rect2f Bounds => _bounds.TryGet(out var bounds) ? bounds : _bounds.Set(Rect2f.FromProjectedXY(Mesh.Vertices));
 
         public override void Paint(LayeredMesh mesh, Frame3D placement, float layer = 0, in RenderContext context = default) =>
             PaintSolid(mesh, Mesh, placement, Material, layer + Layer);
@@ -528,13 +539,16 @@ public abstract record RenderGraphic : IValidatable
 
     internal sealed record GroupGraphic(ImmutableArray<RenderGraphic> Items) : RenderGraphic
     {
-        private Rect2f? _bounds;
+        private Derived<Rect2f> _bounds;
         private readonly bool _isPlanar = Items.All(static item => item.IsPlanar);
         private readonly bool _hasVertexEffects = Items.Any(static item => item.HasVertexEffects);
 
+        // Get-only: everything kept here is worked out from the items.
+        public ImmutableArray<RenderGraphic> Items { get; } = Items;
+
         public override bool IsPlanar => _isPlanar;
         public override bool HasVertexEffects => _hasVertexEffects;
-        public override Rect2f Bounds => _bounds ??= CalculateBounds();
+        public override Rect2f Bounds => _bounds.TryGet(out var bounds) ? bounds : _bounds.Set(CalculateBounds());
 
         private Rect2f CalculateBounds()
         {
@@ -574,7 +588,7 @@ public abstract record RenderGraphic : IValidatable
         public override RenderGraphic MapStyle(
             Func<RenderMaterial2D, RenderMaterial2D> mapMaterial,
             Func<RenderEffect2D, RenderEffect2D>? mapEffect = null) =>
-            this with { Items = [.. Items.Select(item => item.MapStyle(mapMaterial, mapEffect))] };
+            new GroupGraphic([.. Items.Select(item => item.MapStyle(mapMaterial, mapEffect))]) { Name = Name };
 
         public override void CollectSummary(List<(string Label, RenderMaterial2D? Material)> into)
         {
@@ -593,13 +607,15 @@ public abstract record RenderGraphic : IValidatable
         Similarity2D Transform,
         float LayerOffset) : RenderGraphic
     {
-        private Rect2f? _bounds;
+        private Derived<Rect2f> _bounds;
+
+        // Get-only: the kept bounds are worked out from the inner graphic and the transform.
+        public RenderGraphic Inner { get; } = Inner;
+        public Similarity2D Transform { get; } = Transform;
 
         public override bool IsPlanar => Inner.IsPlanar;
         public override bool HasVertexEffects => Inner.HasVertexEffects;
-        public override Rect2f Bounds => _bounds ??= Inner.Bounds.IsFinite
-            ? Inner.Bounds.TransformedBy(Transform.ToMatrix())
-            : default;
+        public override Rect2f Bounds => _bounds.TryGet(out var bounds) ? bounds : _bounds.Set(Inner.Bounds.IsFinite ? Inner.Bounds.TransformedBy(Transform.ToMatrix()) : default);
 
         public override bool HasState(string state) => Inner.HasState(state);
 
@@ -622,7 +638,7 @@ public abstract record RenderGraphic : IValidatable
         public override RenderGraphic MapStyle(
             Func<RenderMaterial2D, RenderMaterial2D> mapMaterial,
             Func<RenderEffect2D, RenderEffect2D>? mapEffect = null) =>
-            this with { Inner = Inner.MapStyle(mapMaterial, mapEffect) };
+            new TransformedGraphic(Inner.MapStyle(mapMaterial, mapEffect), Transform, LayerOffset) { Name = Name };
 
         public override void CollectSummary(List<(string Label, RenderMaterial2D? Material)> into) =>
             Inner.CollectSummary(into);
@@ -640,13 +656,16 @@ public abstract record RenderGraphic : IValidatable
         string DefaultState,
         ImmutableDictionary<string, RenderGraphic> Map) : RenderGraphic
     {
-        private Rect2f? _bounds;
+        private Derived<Rect2f> _bounds;
         private readonly bool _isPlanar = Map.Values.All(static g => g.IsPlanar);
         private readonly bool _hasVertexEffects = Map.Values.Any(static g => g.HasVertexEffects);
 
+        // Get-only: everything kept here is worked out from the states.
+        public ImmutableDictionary<string, RenderGraphic> Map { get; } = Map;
+
         public override bool IsPlanar => _isPlanar;
         public override bool HasVertexEffects => _hasVertexEffects;
-        public override Rect2f Bounds => _bounds ??= CalculateBounds();
+        public override Rect2f Bounds => _bounds.TryGet(out var bounds) ? bounds : _bounds.Set(CalculateBounds());
 
         private Rect2f CalculateBounds()
         {
@@ -678,10 +697,7 @@ public abstract record RenderGraphic : IValidatable
         public override RenderGraphic MapStyle(
             Func<RenderMaterial2D, RenderMaterial2D> mapMaterial,
             Func<RenderEffect2D, RenderEffect2D>? mapEffect = null) =>
-            this with
-            {
-                Map = Map.ToImmutableDictionary(static kv => kv.Key, kv => kv.Value.MapStyle(mapMaterial, mapEffect))
-            };
+            new StateGraphic(DefaultState, Map.ToImmutableDictionary(static kv => kv.Key, kv => kv.Value.MapStyle(mapMaterial, mapEffect))) { Name = Name };
 
         public override void CollectSummary(List<(string Label, RenderMaterial2D? Material)> into) =>
             into.Add(($"{Name ?? "states"}: Stateful ({Map.Count} states, default '{DefaultState}')", null));

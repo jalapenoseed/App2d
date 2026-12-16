@@ -64,6 +64,8 @@ public sealed class BladeSwoosh : IMeshOverlay
     private readonly List<Section> _sections = [];
     private readonly List<float> _distance = [];
     private readonly List<Vector3f> _edge = [];
+    private readonly List<float> _edgeLayers = [];
+    private LayeredContour? _contour;
     private bool _swinging;
     private float _start, _end, _now;
 
@@ -156,18 +158,16 @@ public sealed class BladeSwoosh : IMeshOverlay
         if (style.Material.Fill is { } color)
         {
             var fill = ColorExtensions.FromHexRgb(color).WithAlpha(alpha);
-            float Split(float u) => style.SplitPosition - Gap(style, u) / 2;
-            float InnerEdge(float u) => style.SplitPosition + Gap(style, u) / 2;
             for (var i = 1; i < _sections.Count; i++)
             {
                 var u0 = _distance[i - 1] / length;
                 var u1 = _distance[i] / length;
                 // Main band: the whole sheet past the split, the outer tongue inside it.
-                Band(mesh, i, u0, u1, _ => 0, u => u >= style.SplitDepth ? 1 : Split(u), fill);
+                Band(mesh, i, u0, u1, inner: false, fill);
                 // Inner tongue: starts at a point part-way along the split and widens until it closes with the outer tongue.
                 if (u0 < style.SplitDepth)
                 {
-                    Band(mesh, i, u0, MathF.Min(u1, style.SplitDepth), InnerEdge, u => InnerEdge(u) + (1 - InnerEdge(u)) * Inner(style, u), fill);
+                    Band(mesh, i, u0, MathF.Min(u1, style.SplitDepth), inner: true, fill);
                 }
             }
         }
@@ -176,20 +176,24 @@ public sealed class BladeSwoosh : IMeshOverlay
         if (outline?.Color is { } ink && outlineWidth > 0)
         {
             _edge.Clear();
+            _edgeLayers.Clear();
             foreach (var s in _sections)
             {
                 _edge.Add(s.Tip);
+                _edgeLayers.Add(s.Layer - .0005f);
             }
 
-            mesh.Path(new LayeredContour(_edge, layers: [.. _sections.Select(s => s.Layer - .0005f)]), ColorExtensions.FromHexRgb(ink).WithAlpha(alpha), 0, outlineWidth);
+            // The contour reads the two kept lists, so it is made once and nothing is allocated per frame.
+            mesh.Path(_contour ??= new(_edge, layers: _edgeLayers), ColorExtensions.FromHexRgb(ink).WithAlpha(alpha), 0, outlineWidth);
         }
     }
 
     /// <summary>
     /// One strip of the sheet from section i-1 (trail fraction <paramref name="u0"/>) to trail fraction <paramref name="u1"/>,
-    /// between the fractions across the sheet that <paramref name="near"/> and <paramref name="far"/> give at each point.
+    /// across the main sheet (the whole sheet past the split, the outer tongue inside it) or the <paramref name="inner"/> tongue.
+    /// The edges are plain functions of the style, not delegates: this runs per section per frame of a swing.
     /// </summary>
-    private void Band(LayeredMesh mesh, int i, float u0, float u1, Func<float, float> near, Func<float, float> far, Color4b color)
+    private void Band(LayeredMesh mesh, int i, float u0, float u1, bool inner, Color4b color)
     {
         if (u1 <= u0)
         {
@@ -205,13 +209,24 @@ public sealed class BladeSwoosh : IMeshOverlay
         (Vector3f Near, Vector3f Far) Edge(Section s, float u)
         {
             var width = Style.Coverage * MathF.Pow(MathF.Sin(Realf.Clamp01(u) * MathF.PI / 2), Style.Taper);
-            var inner = s.Tip + (s.Guard - s.Tip) * width;
-            return (Vector3f.Lerp(s.Tip, inner, near(u)), Vector3f.Lerp(s.Tip, inner, far(u)));
+            var across = s.Tip + (s.Guard - s.Tip) * width;
+            return (Vector3f.Lerp(s.Tip, across, Near(Style, inner, u)), Vector3f.Lerp(s.Tip, across, Far(Style, inner, u)));
         }
         var (n0, f0) = Edge(a, u0);
         var (n1, f1) = Edge(end, u1);
         mesh.Triangle(n0, f0, n1, color, a.Layer, a.Layer, end.Layer);
         mesh.Triangle(f0, f1, n1, color, a.Layer, end.Layer, end.Layer);
+    }
+
+    /// <summary>The fraction across the sheet where a band starts: the tip's edge for the main band, the split's far side for the inner tongue.</summary>
+    private static float Near(SwooshStyle style, bool inner, float u) => inner ? style.SplitPosition + Gap(style, u) / 2 : 0;
+
+    /// <summary>The fraction across the sheet where a band ends.</summary>
+    private static float Far(SwooshStyle style, bool inner, float u)
+    {
+        if (!inner) return u >= style.SplitDepth ? 1 : style.SplitPosition - Gap(style, u) / 2;
+        var edge = Near(style, true, u);
+        return edge + (1 - edge) * Inner(style, u);
     }
 
     private static float Gap(SwooshStyle style, float u) => u >= style.SplitDepth ? 0 : style.SplitWidth * (1 - u / style.SplitDepth);

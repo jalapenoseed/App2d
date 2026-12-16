@@ -67,6 +67,7 @@ internal sealed record WeaponDefinition(
     {
         if (swing.Hits.IsDefaultOrEmpty)
             throw new InvalidDataException($"'{character.Name}' action '{swing.Name}' needs at least one hit.");
+        // Equipment sets weapon geometry on the grip mount and damage on the primary hit group.
         var group = swing.Hits[0].Group;
         if (swing.Hits.Any(hit => hit.Group == group && hit.Strike.Damage != Damage))
         {
@@ -111,12 +112,15 @@ internal sealed record WeaponDefinition(
 
 internal static class WeaponCatalog
 {
+    /// <summary>A weapon as the catalog lists it. Parts are named by their keys.</summary>
     private sealed record Spec(WeaponId Kind, string Id, string Name, SwingStyle Style, int Damage, float Speed, string? PartKey)
     {
         public Comes? With { get; init; }
+        /// <summary>What a ranged weapon launches, given the hit it lands.</summary>
         public Func<Strike, Projectile>? Launches { get; init; }
     }
 
+    /// <summary>What a weapon comes with: see <see cref="WeaponCarrier"/>.</summary>
     private sealed record Comes(string PartKey, MountId? Mount = null, bool HidesWeapon = false);
 
     private static readonly Spec[] Specs =
@@ -130,6 +134,7 @@ internal static class WeaponCatalog
         new(WeaponId.Hammer, "hammer", "War hammer", SwingStyle.Overhead, 5, 1.45f, "weapons/hammer"),
         new(WeaponId.WoodenClub, "wooden-club", "Wooden club", SwingStyle.Overhead, 3, 1.55f, "weapons/wooden-club"),
         new(WeaponId.ScavengedShell, "scavenged-shell", "Scavenged shell", SwingStyle.Shield, 2, 1f, "shields/scavenged-shell"),
+        // The ranged weapons. Each says what it launches and what it comes with.
         new(WeaponId.Bow, "bow", "Bow", SwingStyle.Bow, 2, 1f, null)
         {
             With = new("props/quiver", PersonSkeleton.BodyArt),
@@ -170,6 +175,7 @@ internal static class WeaponCatalog
                     Part = part,
                     Icon = icon,
                     Carrier = spec.With is { } with ? new(resources.Get<CharacterPart>(with.PartKey), with.Mount, with.HidesWeapon) : null,
+                    // What is thrown is the weapon itself: it flies as the part that was in the hand.
                     Projectile = style == SwingStyle.Throw && projectile is not null ? projectile with { Part = part } : projectile
                 };
             }, nameof(WeaponCatalog));

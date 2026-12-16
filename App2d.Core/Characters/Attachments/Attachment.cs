@@ -20,7 +20,10 @@ public sealed record Attachment(
     MountId Mount = MountId.None,
     float Layer = 0)
 {
-    /// <summary>Placement in the mount's local axes, shared by <see cref="Visual"/> and <see cref="Colliders"/>.</summary>
+    /// <summary>
+    /// Placement in the mount's local axes, shared by <see cref="Visual"/> and <see cref="Colliders"/>. A skin takes it at each
+    /// corner, in that corner's mount; a limb takes only its offset, in each joint's axes.
+    /// </summary>
     public Similarity2D LocalTransform
     {
         get;
@@ -52,25 +55,22 @@ public sealed record Attachment(
     public Attachment? Renumbered(SkeletonMap2D map, float scale = 1)
     {
         Ensure.Positive(scale);
-        if (Mount != MountId.None)
+        // The scale goes in exactly one place. With no mount of its own the visual takes it, and the placement keeps its
+        // size and has only its offset scaled.
+        if (Mount == MountId.None)
         {
-            var mappedMount = map[Mount];
-            if (mappedMount == MountId.None) return null;
-            var mappedVisual = Visual switch
-            {
-                PosedGraphic.MountedGraphic m => m.RenumberedMountOnly(map),
-                PosedGraphic.DeformableSolidGraphic d => d.RenumberedMountOnly(map),
-                _ => Visual.Renumbered(map, scale)
-            };
-            if (mappedVisual is null) return null;
-            return this with
-            {
-                Mount = mappedMount,
-                Visual = mappedVisual,
-                LocalTransform = scale == 1 ? LocalTransform : LocalTransform.Then(Similarity2D.FromScale(scale))
-            };
+            return Visual.Renumbered(map, scale) is { } scaled
+                ? this with { Visual = scaled, LocalTransform = scale == 1 ? LocalTransform : LocalTransform.WithTranslation(LocalTransform.Translation * scale) }
+                : null;
         }
-        return Visual.Renumbered(map, scale) is { } renumbered ? this with { Visual = renumbered } : null;
+        // On a mount the placement takes it, for the visual and the colliders alike, and the visual is only re-indexed.
+        if (map[Mount] == MountId.None || Visual.Renumbered(map) is not { } mapped) return null;
+        return this with
+        {
+            Mount = map[Mount],
+            Visual = mapped,
+            LocalTransform = scale == 1 ? LocalTransform : LocalTransform.Then(Similarity2D.FromScale(scale))
+        };
     }
 
     public static ImmutableArray<Attachment> Renumbered(ImmutableArray<Attachment> pieces, SkeletonMap2D map, float scale = 1) =>

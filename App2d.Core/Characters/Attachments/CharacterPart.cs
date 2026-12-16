@@ -69,8 +69,6 @@ public readonly record struct PartCollider(
 /// </summary>
 public sealed record CharacterPart(string Name, RenderGraphic Visual) : IValidatable
 {
-    private Rect2f? _bounds;
-
     public CharacterPart(string name) : this(name, RenderGraphic.Empty) { }
 
     /// <summary>2D functional colliders in this part's local axes.</summary>
@@ -103,10 +101,7 @@ public sealed record CharacterPart(string Name, RenderGraphic Visual) : IValidat
         };
 
     /// <summary>Local 2D bounding box enclosing this part's visual (or its colliders when purely invisible).</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Rect2f Bounds() => _bounds ??= CalculateBounds();
-
-    private Rect2f CalculateBounds()
+    public Rect2f Bounds()
     {
         if (Visual.Bounds.IsFinite) return Visual.Bounds;
         if (!Colliders.IsDefaultOrEmpty)
