@@ -577,5 +577,5 @@ internal static class ThrownItem
     public const string Slot = "thrown-item";
     public const string Held = "held";
 
-    public static Worn Animate(Worn item) => item with { Name = Slot, VisibleInState = Held };
+    public static Worn Animate(Worn item) => item with { Name = Slot, Pieces = [.. item.Pieces.Select(piece => piece with { StateSlot = Slot, ShownOnlyIn = Held })] };
 }

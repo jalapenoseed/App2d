@@ -1,12 +1,5 @@
 namespace App2d.Core.Rendering;
 
-/// <summary>Any dynamic trail or overlay that emits triangles directly into a <see cref="LayeredMesh"/>.</summary>
-public interface IMeshOverlay
-{
-    bool IsVisible { get; }
-    void Build(LayeredMesh mesh);
-}
-
 /// <summary>
 /// How a swoosh looks. Lengths along the trail are fractions of its length, measured from the old end; positions across
 /// the sheet are fractions from the tip's edge (0) to the inner edge (1). Combo swings share the construction and differ
@@ -54,7 +47,7 @@ public sealed record SwooshStyle
 /// swings through depth (a side swing, the blade passing toward or away from the camera) turns about a 3D axis, so its
 /// trail narrows where the blade points at the camera instead of looping across the screen.
 /// </summary>
-public sealed class BladeSwoosh : IMeshOverlay
+public sealed class BladeSwoosh
 {
     /// <summary>A recorded blade and the turn that carried the previous one onto it.</summary>
     private readonly record struct Blade(float Time, Vector3f Guard, Vector3f Tip, SegmentTurn3D Turn, float Layer);

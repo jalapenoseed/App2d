@@ -35,14 +35,10 @@ public sealed partial class Renderer2D
         _characterMesh.ApplyVertexEffects(character.VertexEffects, _effectTime);
 
         LayeredMesh? underlay = null;
-        if (HasVisibleUnderlays(character))
+        if (character.Swoosh is { IsVisible: true } swoosh)
         {
             (_swooshMesh ??= new(4096)).Clear();
-            character.Swoosh?.Build(_swooshMesh);
-            foreach (var item in character.Underlays)
-            {
-                if (item.IsVisible) item.Build(_swooshMesh);
-            }
+            swoosh.Build(_swooshMesh);
             underlay = _swooshMesh;
         }
 
@@ -75,36 +71,6 @@ public sealed partial class Renderer2D
         var world = LayeredMeshRenderer.ToXnaMatrix(localToDevice);
         var projection = LayeredMeshRenderer.DeviceProjection(_device.Viewport.Width, _device.Viewport.Height);
         _characterRenderer.DrawActor(_characterMesh, projection, world);
-    }
-
-    /// <summary>Draws a <see cref="RenderGraphic"/> directly at a 2D similarity transform in world coordinates.</summary>
-    public void Draw(RenderGraphic graphic, Similarity2D localToWorld, string? state = null)
-    {
-        RequireFrame();
-        Ensure.NotNull(graphic);
-        localToWorld.Validate();
-        if (graphic.IsEmpty) return;
-
-        var localToDevice = View.LocalToDevice(localToWorld.ToMatrix());
-        Flush();
-        _characterRenderer ??= new(_device);
-        (_characterMesh ??= new()).Clear();
-        _characterMesh.PixelsPerUnit = MathF.Sqrt(MathF.Abs(localToDevice.GetDeterminant()));
-        graphic.Paint(_characterMesh, Frame3D.Identity, 0, new RenderContext(_effectTime, state));
-
-        var world = LayeredMeshRenderer.ToXnaMatrix(localToDevice);
-        var projection = LayeredMeshRenderer.DeviceProjection(_device.Viewport.Width, _device.Viewport.Height);
-        _characterRenderer.DrawActor(_characterMesh, projection, world);
-    }
-
-    private static bool HasVisibleUnderlays(CharacterVisual2D character)
-    {
-        if (character.Swoosh is { IsVisible: true }) return true;
-        foreach (var item in character.Underlays)
-        {
-            if (item.IsVisible) return true;
-        }
-        return false;
     }
 
     private void DisposeCharacters()

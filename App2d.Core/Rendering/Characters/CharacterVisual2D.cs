@@ -23,8 +23,6 @@ public sealed class CharacterVisual2D : IRenderable2D
     public ImmutableArray<MeshVertexEffect2D> VertexEffects { get; set; } = [];
     /// <summary>A live blade trail in the character's own space, drawn behind it.</summary>
     public BladeSwoosh? Swoosh { get; set; }
-    /// <summary>Additional dynamic trails or overlays drawn into the character's depth layer before its attachments.</summary>
-    public List<IMeshOverlay> Underlays { get; } = [];
     /// <summary>World units per character unit.</summary>
     public float Scale
     {
@@ -48,7 +46,7 @@ public sealed class CharacterVisual2D : IRenderable2D
         if (WorldBounds.Intersects(visibleBounds) || !VertexEffects.IsDefaultOrEmpty) return true;
         foreach (var piece in Drawn)
         {
-            if (piece.Visual.HasVertexEffects) return true;
+            if (piece.HasVertexEffects) return true;
         }
         return false;
     }

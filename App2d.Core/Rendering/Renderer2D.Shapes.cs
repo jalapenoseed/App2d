@@ -33,7 +33,7 @@ public sealed partial class Renderer2D
         var surface = _surfaceMesh ??= new(256);
         surface.Clear();
         surface.PixelsPerUnit = MathF.Max(matrix.X.Length(), matrix.Y.Length());
-        ShapePainter2D.Paint(surface, shape, material, Frame2D.Identity, effects, _effectTime);
+        ShapePainter2D.Paint(surface, shape, material, Frame3D.Identity, effects, _effectTime);
         SelectBatch(null, null);
         var vertices = surface.Vertices;
         for (var i = 0; i < vertices.Length; i += 3)

@@ -8,7 +8,6 @@ using App2d.Core.Kinematics;
 using App2d.Core.Mathematics.Transforms;
 using App2d.Core.Validation;
 using System.Collections.Immutable;
-using System.Runtime.CompilerServices;
 
 namespace App2d.Core.Rendering;
 
@@ -19,25 +18,15 @@ public readonly record struct SkinCorner(MountId Mount, Vector2f Point, float La
 public delegate void SolidPoseDeform(MountId mount, PosedSkeleton2D pose, Span<Vector3f> vertices, float time);
 
 /// <summary>
-/// Visual artwork bound to a <see cref="Skeleton2D"/>: a local <see cref="RenderGraphic"/> on one mount, a curved stroke
-/// through multiple joints, a stretched polygon skin across multiple mounts, or a pose-deformed 3D cloth solid.
+/// Artwork that needs the whole posed <see cref="Skeleton2D"/> to draw, where a <see cref="RenderGraphic"/> on one mount will
+/// not do: a curved stroke through several joints, a polygon stretched across several mounts, or a solid the pose deforms.
+/// The <see cref="Attachment"/> that carries it says where it sits: its mount, layer and local transform.
 /// </summary>
 public abstract record PosedGraphic
 {
-    public static PosedGraphic Empty { get; } = new EmptyPosedGraphic();
-
-    public virtual bool IsEmpty => false;
     public virtual bool HasVertexEffects => false;
-    public virtual string? StateSlot => null;
 
-    public virtual bool HasState(string state) => false;
-
-    public abstract void Paint(
-        LayeredMesh mesh,
-        PosedSkeleton2D pose,
-        float time = 0,
-        float layerOffset = 0,
-        Similarity2D localTransform = default);
+    public abstract void Paint(LayeredMesh mesh, PosedSkeleton2D pose, Attachment on, float time);
 
     /// <summary>
     /// Re-indexes joints and mounts through a <see cref="SkeletonGraft2D"/> map; returns null when any anchor was removed.
@@ -47,176 +36,48 @@ public abstract record PosedGraphic
     public abstract PosedGraphic? Renumbered(SkeletonMap2D map, float scale = 1);
 
     /// <summary>Traces resting 2D points in skeleton space so character height can be measured without exposing render internals.</summary>
-    public virtual void TraceRest(
-        Skeleton2D skeleton,
-        ReadOnlySpan<RigidTransform2D> restWorld,
-        List<Vector2f> points,
-        Similarity2D localTransform = default) { }
+    public virtual void TraceRest(Skeleton2D skeleton, ReadOnlySpan<RigidTransform2D> restWorld, List<Vector2f> points, Similarity2D localTransform) { }
 
-    public virtual PosedGraphic MapStyle(
-        Func<RenderMaterial2D, RenderMaterial2D> mapMaterial,
-        Func<RenderEffect2D, RenderEffect2D>? mapEffect = null) => this;
-
-    // --- Factories ---
-
-    public static PosedGraphic Mount(MountId mount, RenderGraphic graphic, float layer = 0, string? stateSlot = null)
-    {
-        Ensure.NotNull(graphic);
-        return graphic.IsEmpty ? Empty : new MountedGraphic(mount, graphic, layer, stateSlot);
-    }
+    public abstract PosedGraphic MapStyle(Func<RenderMaterial2D, RenderMaterial2D> mapMaterial, Func<RenderEffect2D, RenderEffect2D>? mapEffect = null);
 
     /// <summary>A smooth ribbon through two or more joints, interpolating joint layers along its length.</summary>
-    public static PosedGraphic Limb(
-        ImmutableArray<JointId> joints,
-        RenderMaterial2D material,
-        float layer = 0,
-        float softness = 1,
-        int sections = 20)
+    public static PosedGraphic Limb(ImmutableArray<JointId> joints, RenderMaterial2D material, float softness = 1, int sections = 20)
     {
         Ensure.ThrowIf(joints.IsDefault || joints.Length < 2, "A limb graphic needs at least two joints.");
         Ensure.NotNull(material);
-        return new LimbPathGraphic(joints, material, layer, softness, sections);
+        return new LimbPathGraphic(joints, material, softness, sections);
     }
 
     /// <summary>A polygon whose corners ride on different skeleton mounts, stretching markings and vertices with the pose.</summary>
-    public static PosedGraphic Skin(
-        SimplePolygon2D outline,
-        ImmutableArray<SkinCorner> corners,
-        RenderMaterial2D material,
-        float layer = 0,
-        ImmutableArray<RenderEffect2D> effects = default)
+    public static PosedGraphic Skin(SimplePolygon2D outline, ImmutableArray<SkinCorner> corners, RenderMaterial2D material, ImmutableArray<RenderEffect2D> effects = default)
     {
         Ensure.NotNull(outline);
         Ensure.ThrowIf(corners.IsDefault || corners.Length != outline.Vertices.Length, "Skin corners must match outline vertex count.");
         Ensure.NotNull(material);
-        return new SkinnedPolygonGraphic(outline, corners, material, layer, effects.IsDefault ? [] : effects);
+        return new SkinnedPolygonGraphic(outline, corners, material, effects.IsDefault ? [] : effects);
     }
 
-    /// <summary>A 3D solid on a mount whose vertices deform each frame from the skeleton pose (such as a robe skirt or cape).</summary>
-    public static PosedGraphic DeformSolid(
-        MountId mount,
-        IndexedMesh3D solid,
-        RenderMaterial2D material,
-        SolidPoseDeform? deform = null,
-        float layer = 0)
+    /// <summary>A 3D solid on the attachment's mount whose vertices the skeleton pose moves each frame (such as a robe skirt or cape).</summary>
+    public static PosedGraphic DeformSolid(IndexedMesh3D solid, RenderMaterial2D material, SolidPoseDeform deform)
     {
         Ensure.NotNull(solid);
         Ensure.NotNull(material);
-        return new DeformableSolidGraphic(mount, solid, material, deform, layer);
+        Ensure.NotNull(deform);
+        return new DeformableSolidGraphic(solid, material, deform);
     }
 
-    [OverloadResolutionPriority(1)]
-    public static PosedGraphic Group(params ReadOnlySpan<PosedGraphic> items)
+    internal sealed record LimbPathGraphic(ImmutableArray<JointId> Joints, RenderMaterial2D Material, float Softness, int Sections) : PosedGraphic
     {
-        var list = new List<PosedGraphic>(items.Length);
-        foreach (var item in items)
-        {
-            Ensure.NotNull(item);
-            if (!item.IsEmpty) list.Add(item);
-        }
-        return list.Count switch
-        {
-            0 => Empty,
-            1 => list[0],
-            _ => new GroupPosedGraphic([.. list])
-        };
-    }
-
-    public static PosedGraphic Group(ImmutableArray<PosedGraphic> items) =>
-        items.IsDefaultOrEmpty ? Empty : Group(items.AsSpan());
-
-    internal static Similarity2D EffectiveTransform(Similarity2D transform) =>
-        transform == default ? Similarity2D.Identity : transform;
-
-    private sealed record EmptyPosedGraphic : PosedGraphic
-    {
-        public override bool IsEmpty => true;
-        public override void Paint(LayeredMesh mesh, PosedSkeleton2D pose, float time = 0, float layerOffset = 0, Similarity2D localTransform = default) { }
-        public override PosedGraphic? Renumbered(SkeletonMap2D map, float scale = 1) => this;
-    }
-
-    internal sealed record MountedGraphic(
-        MountId At,
-        RenderGraphic Graphic,
-        float Layer,
-        string? Slot) : PosedGraphic
-    {
-        public override bool HasVertexEffects => Graphic.HasVertexEffects;
-        public override string? StateSlot => Slot;
-        public override bool HasState(string state) => Slot is not null && Graphic.HasState(state);
-
-        public override void Paint(
-            LayeredMesh mesh,
-            PosedSkeleton2D pose,
-            float time = 0,
-            float layerOffset = 0,
-            Similarity2D localTransform = default)
-        {
-            string? state = null;
-            var effectiveTime = time != 0 ? time : pose.Clock;
-            if (Slot is not null)
-            {
-                state = pose.StateOf(Slot);
-                if (state is { Length: 0 }) return;
-                if (pose.Clock != 0) effectiveTime = pose.Clock;
-            }
-            var context = new RenderContext(effectiveTime, state);
-            var totalLayer = pose.MountLayer(At) + Layer + layerOffset;
-            var transform = EffectiveTransform(localTransform);
-            if (Graphic.IsPlanar && pose.IsMountPlanar(At))
-            {
-                Graphic.Paint(mesh, RenderGraphic.Place(pose.MountFrame2D(At), transform), totalLayer, in context);
-                return;
-            }
-            Graphic.Paint(mesh, RenderGraphic.Place(pose.MountFrame(At), transform), totalLayer, in context);
-        }
-
-        public override PosedGraphic? Renumbered(SkeletonMap2D map, float scale = 1) =>
-            map[At] == MountId.None ? null : this with
-            {
-                At = map[At],
-                Graphic = scale == 1 ? Graphic : Graphic.Transformed(Similarity2D.FromScale(scale))
-            };
-
-        public override void TraceRest(
-            Skeleton2D skeleton,
-            ReadOnlySpan<RigidTransform2D> restWorld,
-            List<Vector2f> points,
-            Similarity2D localTransform = default)
-        {
-            var frame = RenderGraphic.Place(skeleton.Mounts[(int)At].World(restWorld).ToFrame(), EffectiveTransform(localTransform));
-            Graphic.TraceOutline(frame, points);
-        }
-
-        public override PosedGraphic MapStyle(
-            Func<RenderMaterial2D, RenderMaterial2D> mapMaterial,
-            Func<RenderEffect2D, RenderEffect2D>? mapEffect = null) =>
-            this with { Graphic = Graphic.MapStyle(mapMaterial, mapEffect) };
-    }
-
-    internal sealed record LimbPathGraphic(
-        ImmutableArray<JointId> Joints,
-        RenderMaterial2D Material,
-        float Layer,
-        float Softness,
-        int Sections) : PosedGraphic
-    {
-        public override void Paint(
-            LayeredMesh mesh,
-            PosedSkeleton2D pose,
-            float time = 0,
-            float layerOffset = 0,
-            Similarity2D localTransform = default)
+        public override void Paint(LayeredMesh mesh, PosedSkeleton2D pose, Attachment on, float time)
         {
             var previous = mesh.Layer;
             mesh.Layer = 0;
-            var totalOffset = Layer + layerOffset;
             var width = Material.StrokeWidth ?? 0;
-            var offset = EffectiveTransform(localTransform).Translation;
+            var offset = on.LocalTransform.Translation;
             if (Joints.Length == 2)
             {
                 PaintSegment(mesh, JointPoint(pose.World, Joints[0], offset), JointPoint(pose.World, Joints[1], offset), Material,
-                    pose.LayerOf(Joints[0]) + totalOffset, pose.LayerOf(Joints[1]) + totalOffset);
+                    pose.LayerOf(Joints[0]) + on.Layer, pose.LayerOf(Joints[1]) + on.Layer);
                 mesh.Layer = previous;
                 return;
             }
@@ -228,7 +89,7 @@ public abstract record PosedGraphic
             for (var i = 0; i < count; i++)
             {
                 corners[i] = JointPoint(pose.World, Joints[i], offset);
-                jointLayers[i] = pose.LayerOf(Joints[i]) + totalOffset;
+                jointLayers[i] = pose.LayerOf(Joints[i]) + on.Layer;
             }
             var curve = RoundedPolylineCurve2D.Borrow(corners, Softness, distance, trim);
             var capacity = curve.SampleCapacity(Sections);
@@ -267,16 +128,16 @@ public abstract record PosedGraphic
             }
         }
 
-        public override PosedGraphic? Renumbered(SkeletonMap2D map, float scale = 1) =>
-            Joints.Any(j => map[j] == JointId.None) ? null : this with { Joints = [.. Joints.Select(j => map[j])] };
-
-        public override void TraceRest(
-            Skeleton2D skeleton,
-            ReadOnlySpan<RigidTransform2D> restWorld,
-            List<Vector2f> points,
-            Similarity2D localTransform = default)
+        public override PosedGraphic? Renumbered(SkeletonMap2D map, float scale = 1)
         {
-            var offset = EffectiveTransform(localTransform).Translation;
+            foreach (var joint in Joints)
+                if (map[joint] == JointId.None) return null;
+            return this with { Joints = [.. Joints.Select(j => map[j])] };
+        }
+
+        public override void TraceRest(Skeleton2D skeleton, ReadOnlySpan<RigidTransform2D> restWorld, List<Vector2f> points, Similarity2D localTransform)
+        {
+            var offset = localTransform.Translation;
             if (Joints.Length == 2)
             {
                 points.Add(JointPoint(restWorld, Joints[0], offset));
@@ -289,43 +150,29 @@ public abstract record PosedGraphic
             foreach (var amount in curve.SampleParameters(Sections)) points.Add(curve.Evaluate(amount));
         }
 
-        public override PosedGraphic MapStyle(
-            Func<RenderMaterial2D, RenderMaterial2D> mapMaterial,
-            Func<RenderEffect2D, RenderEffect2D>? mapEffect = null) =>
+        public override PosedGraphic MapStyle(Func<RenderMaterial2D, RenderMaterial2D> mapMaterial, Func<RenderEffect2D, RenderEffect2D>? mapEffect = null) =>
             this with { Material = mapMaterial(Material) };
     }
 
-    internal sealed record SkinnedPolygonGraphic(
-        SimplePolygon2D Outline,
-        ImmutableArray<SkinCorner> Corners,
-        RenderMaterial2D Material,
-        float Layer,
-        ImmutableArray<RenderEffect2D> Effects) : PosedGraphic
+    internal sealed record SkinnedPolygonGraphic(SimplePolygon2D Outline, ImmutableArray<SkinCorner> Corners, RenderMaterial2D Material, ImmutableArray<RenderEffect2D> Effects) : PosedGraphic
     {
         public override bool HasVertexEffects => RenderGraphic.HasAnyVertexEffect(Effects);
 
-        public override void Paint(
-            LayeredMesh mesh,
-            PosedSkeleton2D pose,
-            float time = 0,
-            float layerOffset = 0,
-            Similarity2D localTransform = default)
+        public override void Paint(LayeredMesh mesh, PosedSkeleton2D pose, Attachment on, float time)
         {
             var previous = mesh.Layer;
             mesh.Layer = 0;
-            var effectiveTime = time != 0 ? time : pose.Clock;
             var surface = Effects.IsDefaultOrEmpty ? null : PreparedSurface2D.For(Outline, Effects);
             var count = Corners.Length;
             Span<Vector3f> points = count <= 128 ? stackalloc Vector3f[count] : new Vector3f[count];
             Span<float> layers = count <= 128 ? stackalloc float[count] : new float[count];
-            var totalOffset = Layer + layerOffset;
-            var transform = EffectiveTransform(localTransform);
+            var transform = on.LocalTransform;
             for (var i = 0; i < count; i++)
             {
                 var corner = Corners[i];
                 var point = pose.Skeleton.Mounts[(int)corner.Mount].World(pose.World).TransformPoint(transform.TransformPoint(corner.Point));
-                points[i] = new(surface?.DeformPoint(point, effectiveTime) ?? point, 0);
-                layers[i] = pose.MountLayer(corner.Mount) + corner.Layer + totalOffset;
+                points[i] = new(surface?.DeformPoint(point, time) ?? point, 0);
+                layers[i] = pose.MountLayer(corner.Mount) + corner.Layer + on.Layer;
             }
             if (Material.FillColor is { } fill)
             {
@@ -353,7 +200,8 @@ public abstract record PosedGraphic
 
         public override PosedGraphic? Renumbered(SkeletonMap2D map, float scale = 1)
         {
-            if (Corners.Any(c => map[c.Mount] == MountId.None)) return null;
+            foreach (var corner in Corners)
+                if (map[corner.Mount] == MountId.None) return null;
             var effects = Effects;
             if (scale != 1 && !effects.IsDefaultOrEmpty)
             {
@@ -368,9 +216,7 @@ public abstract record PosedGraphic
             };
         }
 
-        public override PosedGraphic MapStyle(
-            Func<RenderMaterial2D, RenderMaterial2D> mapMaterial,
-            Func<RenderEffect2D, RenderEffect2D>? mapEffect = null) =>
+        public override PosedGraphic MapStyle(Func<RenderMaterial2D, RenderMaterial2D> mapMaterial, Func<RenderEffect2D, RenderEffect2D>? mapEffect = null) =>
             this with
             {
                 Material = mapMaterial(Material),
@@ -378,98 +224,27 @@ public abstract record PosedGraphic
             };
     }
 
-    internal sealed record DeformableSolidGraphic(
-        MountId At,
-        IndexedMesh3D Solid,
-        RenderMaterial2D Material,
-        SolidPoseDeform? Deform,
-        float Layer) : PosedGraphic
+    internal sealed record DeformableSolidGraphic(IndexedMesh3D Solid, RenderMaterial2D Material, SolidPoseDeform Deform) : PosedGraphic
     {
-        public override bool HasVertexEffects => Deform is not null;
+        public override bool HasVertexEffects => true;
 
-        public override void Paint(
-            LayeredMesh mesh,
-            PosedSkeleton2D pose,
-            float time = 0,
-            float layerOffset = 0,
-            Similarity2D localTransform = default)
+        public override void Paint(LayeredMesh mesh, PosedSkeleton2D pose, Attachment on, float time)
         {
-            var totalLayer = pose.MountLayer(At) + Layer + layerOffset;
-            var placement = RenderGraphic.Place(pose.MountFrame(At), EffectiveTransform(localTransform));
-            var effectiveTime = time != 0 ? time : pose.Clock;
-            if (Deform is { } deform)
-            {
-                var count = Solid.Vertices.Count;
-                Span<Vector3f> vertices = count <= 512 ? stackalloc Vector3f[count] : new Vector3f[count];
-                for (var i = 0; i < count; i++) vertices[i] = Solid.Vertices[i];
-                deform(At, pose, vertices, effectiveTime);
-                RenderGraphic.PaintSolid(mesh, Solid, placement, Material, totalLayer, vertices);
-                return;
-            }
-            RenderGraphic.PaintSolid(mesh, Solid, placement, Material, totalLayer);
+            var count = Solid.Vertices.Count;
+            Span<Vector3f> vertices = count <= 512 ? stackalloc Vector3f[count] : new Vector3f[count];
+            for (var i = 0; i < count; i++) vertices[i] = Solid.Vertices[i];
+            Deform(on.Mount, pose, vertices, time);
+            RenderGraphic.PaintSolid(mesh, Solid, on.Place(pose.MountFrame(on.Mount)), Material, pose.MountLayer(on.Mount) + on.Layer, vertices);
         }
 
         public override PosedGraphic? Renumbered(SkeletonMap2D map, float scale = 1)
         {
             // The deform works on the solid's own vertices, so a scale cannot be taken into the solid.
             Ensure.ThrowIf(scale != 1, "A deformable solid is scaled by the attachment that mounts it.");
-            return map[At] == MountId.None ? null : this with { At = map[At] };
+            return this;
         }
 
-        public override PosedGraphic MapStyle(
-            Func<RenderMaterial2D, RenderMaterial2D> mapMaterial,
-            Func<RenderEffect2D, RenderEffect2D>? mapEffect = null) =>
+        public override PosedGraphic MapStyle(Func<RenderMaterial2D, RenderMaterial2D> mapMaterial, Func<RenderEffect2D, RenderEffect2D>? mapEffect = null) =>
             this with { Material = mapMaterial(Material) };
-    }
-
-    internal sealed record GroupPosedGraphic(ImmutableArray<PosedGraphic> Items) : PosedGraphic
-    {
-        private readonly bool _hasVertexEffects = Items.Any(static i => i.HasVertexEffects);
-
-        // Get-only: whether there are vertex effects is worked out from the items.
-        public ImmutableArray<PosedGraphic> Items { get; } = Items;
-
-        public override bool HasVertexEffects => _hasVertexEffects;
-
-        public override bool HasState(string state)
-        {
-            foreach (var item in Items)
-                if (item.HasState(state)) return true;
-            return false;
-        }
-
-        public override void Paint(
-            LayeredMesh mesh,
-            PosedSkeleton2D pose,
-            float time = 0,
-            float layerOffset = 0,
-            Similarity2D localTransform = default)
-        {
-            foreach (var item in Items) item.Paint(mesh, pose, time, layerOffset, localTransform);
-        }
-
-        public override PosedGraphic? Renumbered(SkeletonMap2D map, float scale = 1)
-        {
-            var kept = ImmutableArray.CreateBuilder<PosedGraphic>(Items.Length);
-            foreach (var item in Items)
-            {
-                if (item.Renumbered(map, scale) is { } mapped) kept.Add(mapped);
-            }
-            return kept.Count == 0 ? null : Group(kept.ToImmutable());
-        }
-
-        public override void TraceRest(
-            Skeleton2D skeleton,
-            ReadOnlySpan<RigidTransform2D> restWorld,
-            List<Vector2f> points,
-            Similarity2D localTransform = default)
-        {
-            foreach (var item in Items) item.TraceRest(skeleton, restWorld, points, localTransform);
-        }
-
-        public override PosedGraphic MapStyle(
-            Func<RenderMaterial2D, RenderMaterial2D> mapMaterial,
-            Func<RenderEffect2D, RenderEffect2D>? mapEffect = null) =>
-            new GroupPosedGraphic([.. Items.Select(item => item.MapStyle(mapMaterial, mapEffect))]);
     }
 }

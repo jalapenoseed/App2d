@@ -132,7 +132,7 @@ public sealed class CharacterTests
         Assert.All(helmet!.Worn, piece => Assert.DoesNotContain(piece, drawn));
         Assert.All(plate!.Worn, piece => Assert.Contains(piece, drawn));
         Assert.Contains(drawn, piece => piece.Name == "hat-brim");
-        Assert.Contains(drawn, piece => piece.Name == "robe-skirt" && piece.Visual.HasVertexEffects);
+        Assert.Contains(drawn, piece => piece.Name == "robe-skirt" && piece.HasVertexEffects);
         Assert.Contains(drawn, piece => piece.Mount == PersonSkeleton.HeadArt && piece.Name == PersonFace.Slot);
 
         mesh.Clear();
@@ -243,9 +243,10 @@ public sealed class CharacterTests
         Assert.True(wardrobe.Equip(cell, slot));
         bool RockInHand(Core.Animation.SkeletonClip2D clip, float seconds, WeaponId gear)
         {
-            wardrobe.Dress(drawn, CharacterPose.Sample(moves.Skeleton, clip, seconds), clip, seconds, gear);
+            var heroPose = CharacterPose.Sample(moves.Skeleton, clip, seconds);
+            wardrobe.Dress(drawn, heroPose, clip, seconds, gear);
             Assert.All(bag, piece => Assert.Contains(piece, drawn));
-            return drawn.Contains(rock);
+            return drawn.Contains(rock) && heroPose.Shows(rock);
         }
         Assert.False(RockInHand(idle, .5f, WeaponId.None));
         var enemy = Roster.RockThrower.Character;
@@ -259,10 +260,10 @@ public sealed class CharacterTests
             var held = seconds >= grab && seconds < release;
             Assert.Equal(held, RockInHand(toss, seconds, WeaponId.RockBag));
             var pose = CharacterPose.Sample(enemy.Skeleton, attack.Clip, seconds);
-            Assert.Equal(held, enemy.Drawn(pose).Any(piece => piece.Name == rock.Name));
+            Assert.Equal(held, enemy.Drawn(pose).Any(piece => piece.Name == rock.Name && pose.Shows(piece)));
         }
         var idlePose = CharacterPose.Sample(enemy.Skeleton, enemy.Clip(CharacterAnimator.Idle)!, 0);
-        Assert.DoesNotContain(enemy.Drawn(idlePose), piece => piece.Name == rock.Name);
+        Assert.DoesNotContain(enemy.Drawn(idlePose), piece => piece.Name == rock.Name && idlePose.Shows(piece));
     }
 
     [Theory]
@@ -394,7 +395,7 @@ public sealed class CharacterTests
         var placed = Assert.IsType<Attachment>(rotated.Renumbered(new([], [], [(MountId)1]), 2));
         Assert.Equal((MountId)1, placed.Mount);
         Assert.Equal(Similarity2D.Identity, bound.LocalTransform);
-        Assert.Same(artwork, Assert.IsType<PosedGraphic.MountedGraphic>(placed.Visual).Graphic);
+        Assert.Same(artwork, placed.Visual);
 
         var skeleton = new Skeleton2D(new Joint2D("body", Skeleton2D.NoParent, default))
         {
@@ -421,13 +422,11 @@ public sealed class CharacterTests
     {
         var near = RenderGraphic.Shape(Triangle2D.Create(new(0, 0), new(1, 0), new(0, 1)), new() { Fill = "#0000ff" });
         var far = RenderGraphic.Shape(Triangle2D.Create(new(2, 0), new(3, 0), new(2, 1)), new() { Fill = "#ff0000" });
-        var grouped = new Attachment("pair", PosedGraphic.Group(PosedGraphic.Mount(0, near), PosedGraphic.Mount(0, far)), Mount: 0);
-        var placed = Assert.IsType<Attachment>(grouped.Renumbered(new([], [], [(MountId)1]), 2));
+        var pair = RenderGraphic.Group(near, far);
+        var placed = Assert.IsType<Attachment>(Attachment.Graphic("pair", 0, pair).Renumbered(new([], [], [(MountId)1]), 2));
         Assert.Equal(2, placed.LocalTransform.Scale);
-        var items = Assert.IsType<PosedGraphic.GroupPosedGraphic>(placed.Visual).Items;
-        Assert.Same(near, Assert.IsType<PosedGraphic.MountedGraphic>(items[0]).Graphic);
-        Assert.Same(far, Assert.IsType<PosedGraphic.MountedGraphic>(items[1]).Graphic);
-        Assert.Equal((MountId)1, Assert.IsType<PosedGraphic.MountedGraphic>(items[1]).At);
+        Assert.Equal((MountId)1, placed.Mount);
+        Assert.Same(pair, placed.Visual);
     }
 
     [Fact]
@@ -466,7 +465,6 @@ public sealed class CharacterTests
         var measured = RenderGraphic.Shape(shape, material, thickness: .5f);
         var fresh = RenderGraphic.Shape(shape, material, thickness: .5f);
         Assert.Equal(1, measured.Bounds.Max.X);
-        Assert.False(measured.IsPlanar);
         Assert.Equal(fresh, measured);
         Assert.Equal(fresh.GetHashCode(), measured.GetHashCode());
     }
@@ -483,8 +481,8 @@ public sealed class CharacterTests
             .Transformed(Similarity2D.FromScale(3).Translated(new(1, 2)));
         var shapeGraphic = Assert.IsType<RenderGraphic.ShapeGraphic>(artwork);
         var solid = Assert.IsType<IndexedMesh3D>(shapeGraphic.ExtrudedSolid);
-        Assert.Same(artwork, Assert.IsType<PosedGraphic.MountedGraphic>(plain.Visual).Graphic);
-        Assert.Same(artwork, Assert.IsType<PosedGraphic.MountedGraphic>(placed.Visual).Graphic);
+        Assert.Same(artwork, plain.Visual);
+        Assert.Same(artwork, placed.Visual);
 
         var skeleton = new Skeleton2D(new Joint2D("arm", Skeleton2D.NoParent, new(new(3, 4)))) { Mounts = [Mount2D.On("armor", 0)] };
         var posed = new PosedSkeleton2D(skeleton, CharacterPose.Rest(skeleton).World,
@@ -532,10 +530,11 @@ public sealed class CharacterTests
     {
         var open = RenderGraphic.Shape(Ellipse2D.Create(Vector2f.One), new() { Fill = "#ffffff" }, name: "open");
         var closed = RenderGraphic.Path([new(-1, 0), new(1, 0)], new() { Fill = "#ffffff", StrokeWidth = .1f }, name: "closed");
-        var states = System.Collections.Immutable.ImmutableDictionary<string, RenderGraphic>.Empty
-            .Add("open", open)
-            .Add("closed", closed);
-        var graphic = RenderGraphic.States("open", states);
+        var graphic = RenderGraphic.Dynamic(
+            open.Bounds,
+            (LayeredMesh into, Frame3D placement, float layer, in RenderContext context) =>
+                (context.State == "closed" ? closed : open).Paint(into, placement, layer, in context),
+            hasState: static state => state is "open" or "closed");
         var character = new Character
         {
             Name = "test", Skeleton = PersonSkeleton.Skeleton, Roles = Roster.Hero.Roles,
@@ -554,8 +553,15 @@ public sealed class CharacterTests
         Assert.NotEqual(openCount, mesh.Count);
         Assert.True(mesh.Count > 0);
 
-        pose.SetAttachmentState("face", "");
-        Assert.Empty(character.Drawn(pose));
+        pose.SetHidden("face");
+        mesh.Clear();
+        AttachmentPainter.Paint(mesh, pose.Posed, character.Drawn(pose));
+        Assert.Equal(0, mesh.Count);
+        Assert.False(pose.Shows(Assert.Single(character.Drawn(pose))));
+
+        pose.SetHidden("face", false);
+        AttachmentPainter.Paint(mesh, pose.Posed, character.Drawn(pose));
+        Assert.Equal(openCount, mesh.Count);
     }
 
     [Fact]
@@ -668,7 +674,7 @@ public sealed class CharacterTests
             Assert.Equal(charging.AttachmentState("bow"), firing.AttachmentState("bow"));
             var bow = Assert.Single(archer.Drawn(firing), p => p.Name == "bow");
             Assert.Equal(mount, bow.Mount);
-            var bowGraphic = Assert.IsType<PosedGraphic.MountedGraphic>(bow.Visual).Graphic;
+            var bowGraphic = bow.Visual;
             if (scale != 1)
             {
                 Assert.Equal(scale, Assert.IsType<RenderGraphic.TransformedGraphic>(bowGraphic).Transform.Scale, 5);
@@ -710,7 +716,7 @@ public sealed class CharacterTests
     public void PersonBodyScalesLimbStrokeWidthAndHandsWithBuildWidth()
     {
         static float ArmStroke(System.Collections.Immutable.ImmutableArray<Attachment> body) =>
-            ((PosedGraphic.LimbPathGraphic)body.First(p => p.Name == "left-arm").Visual).Material.StrokeWidth!.Value;
+            ((PosedGraphic.LimbPathGraphic)body.First(p => p.Name == "left-arm").Posed!).Material.StrokeWidth!.Value;
         static float HandWidth(System.Collections.Immutable.ImmutableArray<Attachment> body) =>
             ((Ellipse2D)body.First(p => p.Name == "left-hand").Colliders[0].Shape).Radii.X;
 

@@ -175,16 +175,6 @@ public sealed class LayeredMesh(int initialCapacity = 32768)
     public void Polyline(ReadOnlySpan<Vector3f> points, float width, Color4b color, bool closed = false, float layer = 0) =>
         _geometry.Polyline(points, width, new(color, Layer + layer), closed);
 
-    /// <summary>Fills a flat shape standing in a 2D frame, on the current layer.</summary>
-    public void Fill(Shape2D shape, Frame2D placement, Color4b color, int roundSegments = 32)
-    {
-        var surface = new Surface(color, Layer);
-        foreach (var triangle in shape.Triangles(Scratch(ref _flat, shape is SimplePolygon2D ? 0 : shape.GetOutlineVertCount(roundSegments)), roundSegments))
-        {
-            _geometry.Triangle(new(placement.TransformPoint(triangle.A), 0), new(placement.TransformPoint(triangle.B), 0), new(placement.TransformPoint(triangle.C), 0), surface);
-        }
-    }
-
     /// <summary>
     /// Fills a flat shape standing in a frame, on the current layer. A polygon is filled by its own triangles, so it may be
     /// concave; any other shape is a fan of its outline.
@@ -196,16 +186,6 @@ public sealed class LayeredMesh(int initialCapacity = 32768)
         {
             _geometry.Triangle(placement.TransformPoint(new(triangle.A, 0)), placement.TransformPoint(new(triangle.B, 0)), placement.TransformPoint(new(triangle.C, 0)), surface);
         }
-    }
-
-    /// <summary>Draws the outline of a flat shape standing in a 2D frame, just in front of its fill and round at every corner.</summary>
-    public void Outline(Shape2D shape, Frame2D placement, Color4b color, float width, int roundSegments = 32)
-    {
-        var count = shape.GetOutlineVertCount(roundSegments);
-        var outline = shape.GetOutlineVerts(Scratch(ref _flat, count), roundSegments);
-        var placed = Scratch(ref _placed, outline.Length)[..outline.Length];
-        for (var i = 0; i < outline.Length; i++) placed[i] = new(placement.TransformPoint(outline[i]), 0);
-        Polyline(placed, width, color, closed: true, -InkLift);
     }
 
     /// <summary>

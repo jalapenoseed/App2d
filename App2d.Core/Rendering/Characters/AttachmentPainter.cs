@@ -17,6 +17,20 @@ public static class AttachmentPainter
         mesh.Layer = 0;
     }
 
-    public static void Paint(this Attachment attachment, LayeredMesh mesh, PosedSkeleton2D pose, float time = 0) =>
-        attachment.Visual.Paint(mesh, pose, time, attachment.Layer, attachment.LocalTransform);
+    public static void Paint(this Attachment attachment, LayeredMesh mesh, PosedSkeleton2D pose, float time = 0)
+    {
+        var state = attachment.StateSlot is { } slot ? pose.StateOf(slot) : null;
+        if (!attachment.ShownIn(state)) return;
+        // A character is painted on its own clock, so that what is drawn depends on the pose alone. One without a clock
+        // is painted on the caller's.
+        var clock = pose.Clock != 0 ? pose.Clock : time;
+        if (attachment.Posed is { } posed)
+        {
+            posed.Paint(mesh, pose, attachment, clock);
+            return;
+        }
+        var context = new RenderContext(clock, state);
+        var mount = attachment.Mount;
+        attachment.Visual.Paint(mesh, attachment.Place(pose.MountFrame(mount)), pose.MountLayer(mount) + attachment.Layer, in context);
+    }
 }

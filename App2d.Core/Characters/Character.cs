@@ -8,6 +8,7 @@ namespace App2d.Core.Characters;
 /// <summary>
 /// A thing worn or held on a mount. <see cref="LaunchPoint"/> is the local point projectiles leave from in that mount's axes.
 /// <see cref="Behind"/> is drawn in place of <see cref="Pieces"/> while the character is seen from behind (for example, back hair, or empty to hide a face).
+/// Whether a piece is drawn at all is the piece's own business: see <see cref="Attachment.StateSlot"/>.
 /// </summary>
 public sealed record Worn(
     string Name,
@@ -21,38 +22,10 @@ public sealed record Worn(
 
     /// <summary>Forward at the launch point, in the mount's axes.</summary>
     public Vector2f LaunchDirection { get; init; } = Vector2f.UnitX;
-    /// <summary>When set, this item is only drawn while <see cref="Name"/>'s slot state equals this value.</summary>
-    public string? VisibleInState { get; init; }
 
-    public bool HasState(string state)
-    {
-        if (VisibleInState is { } required) return state.Length == 0 || state == required || state == "stowed";
-        if (state.Length == 0) return Pieces.Any(p => p.Visual.StateSlot == Name);
-        foreach (var piece in Pieces)
-            if (piece.Visual.HasState(state)) return true;
-        return false;
-    }
-
-    /// <summary>Appends this item's attachments for the current pose and view direction.</summary>
-    public void AppendDrawn(List<Attachment> drawn, CharacterPose pose)
-    {
-        if (pose.SeenFromBehind && !Behind.IsDefault)
-        {
-            drawn.AddRange(Behind.AsSpan());
-            return;
-        }
-        var state = pose.AttachmentState(Name);
-        if (VisibleInState is { } required && state != required) return;
-        if (state is { Length: 0 })
-        {
-            foreach (var piece in Pieces)
-            {
-                if (piece.Visual.StateSlot != Name) drawn.Add(piece);
-            }
-            return;
-        }
-        drawn.AddRange(Pieces.AsSpan());
-    }
+    /// <summary>Appends this item's attachments for the way the character is seen.</summary>
+    public void AppendDrawn(List<Attachment> drawn, CharacterPose pose) =>
+        drawn.AddRange((pose.SeenFromBehind && !Behind.IsDefault ? Behind : Pieces).AsSpan());
 }
 
 /// <summary>
@@ -109,12 +82,15 @@ public class Character
         if (HasAttachmentState(slot, state)) pose.SetAttachmentState(slot, state);
     }
 
-    /// <summary>Whether a worn item defines this state.</summary>
+    /// <summary>Whether something worn follows this slot and knows this state.</summary>
     public bool HasAttachmentState(string slot, string state)
     {
         foreach (var item in Worn)
         {
-            if (item.Name == slot && item.HasState(state)) return true;
+            foreach (var piece in item.Pieces)
+            {
+                if (piece.Knows(slot, state)) return true;
+            }
         }
         return false;
     }
