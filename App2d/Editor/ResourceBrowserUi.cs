@@ -185,9 +185,9 @@ internal sealed class ResourceBrowserUi(GameResources resources)
         switch (value)
         {
             case RenderMaterial2D render:
-                if (render.FillColor is { } fill) Swatch("Fill", fill, render.Fill!);
+                if (render.FillColor is { } fill) Swatch("Fill", fill, render.Fill ?? fill.ToHexRgb());
                 if (render.GradientEnd is { } grad) Swatch("Gradient end", ColorExtensions.FromHexRgb(grad), grad);
-                if (render.Edge is { } edge) Swatch($"Outline ({edge.Width:0.###})", edge.Color, render.Outline!.Color!);
+                if (render.Edge is { } edge) Swatch($"Outline ({edge.Width:0.###})", edge.Color, render.Outline?.Color ?? edge.Color.ToHexRgb());
                 if (render.StrokeWidth is { } stroke) ImGui.TextUnformatted($"Stroke width: {stroke:0.###}");
                 break;
 

@@ -3,6 +3,7 @@ using App2d.Core.Geometry.Shapes;
 using App2d.Core.Grids;
 using App2d.Core.Mathematics.Transforms;
 using App2d.Core.Objects;
+using App2d.Core.Rendering;
 using App2d.Rendering;
 using App2d.Core.Geometry.Primitives.Operations;
 using App2d.Views.Hud;
@@ -31,8 +32,8 @@ internal static class TileEditorView
         if (hasTile)
         {
             var bounds = editor.GridGeometry.GetCellBounds(new Vector2i(tileX, tileY));
-            renderer.DrawShape(Rectangle2D.Create(bounds.Min, bounds.Max),
-                outlineColor: GameUiTheme.EditorSelection, screenStrokeWidth: 2f);
+            renderer.Draw(Rectangle2D.Create(bounds.Min, bounds.Max),
+                RenderMaterial2D.FromColors(outline: GameUiTheme.EditorSelection, outlineWidth: 2f));
         }
     }
 
@@ -76,7 +77,7 @@ internal static class TileEditorView
     {
         var path = ObjectPathPreview.Sample(asset, placement.Translation, rotation: placement.Rotation);
         var initial = path.Length > 0 ? placement with { Translation = path[0] } : placement;
-        renderer.DrawShape(asset.Outline(), initial.Matrix, outlineColor: color, screenStrokeWidth: isSelected ? 3f : 2f);
+        renderer.Draw(asset.Outline(), RenderMaterial2D.FromColors(outline: color, outlineWidth: isSelected ? 3f : 2f), initial.Matrix);
         if (path.Length == 0)
         {
             return;

@@ -156,7 +156,13 @@ public abstract record PosedGraphic
 
     internal sealed record SkinnedPolygonGraphic(SimplePolygon2D Outline, ImmutableArray<SkinCorner> Corners, RenderMaterial2D Material, ImmutableArray<RenderEffect2D> Effects) : PosedGraphic
     {
+        private Derived<Rect2f> _restBounds;
+
+        // Get-only: the kept rest bounds are worked out from the outline, so `with` must not be able to change it.
+        public SimplePolygon2D Outline { get; } = Outline;
+
         public override bool HasVertexEffects => RenderGraphic.HasAnyVertexEffect(Effects);
+        private Rect2f RestBounds => _restBounds.TryGet(out var bounds) ? bounds : _restBounds.Set(Rect2f.FromPoints(Outline.Vertices));
 
         public override void Paint(LayeredMesh mesh, PosedSkeleton2D pose, Attachment on, float time)
         {
@@ -179,7 +185,7 @@ public abstract record PosedGraphic
                 if (Material.GradientEndColor is { } bottom)
                 {
                     var rest = Outline.Vertices;
-                    var bounds = Rect2f.FromPoints(rest);
+                    var bounds = RestBounds;
                     foreach (var index in Outline.Mesh.Indices)
                     {
                         var color = LinearGradientShader.SampleY(fill, bottom, rest[index].Y, bounds.Min.Y, bounds.Max.Y);
@@ -208,12 +214,10 @@ public abstract record PosedGraphic
                 var transform = Similarity2D.FromScale(scale);
                 effects = [.. effects.Select(effect => effect.Transformed(transform))];
             }
-            return this with
-            {
-                Outline = scale == 1 ? Outline : Outline.Scale(scale),
-                Corners = [.. Corners.Select(c => c with { Mount = map[c.Mount], Point = c.Point * scale })],
-                Effects = effects
-            };
+            ImmutableArray<SkinCorner> corners = [.. Corners.Select(c => c with { Mount = map[c.Mount], Point = c.Point * scale })];
+            return scale == 1
+                ? this with { Corners = corners, Effects = effects }
+                : new SkinnedPolygonGraphic(Outline.Scale(scale), corners, Material, effects);
         }
 
         public override PosedGraphic MapStyle(Func<RenderMaterial2D, RenderMaterial2D> mapMaterial, Func<RenderEffect2D, RenderEffect2D>? mapEffect = null) =>

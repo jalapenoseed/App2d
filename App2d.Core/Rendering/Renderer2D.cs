@@ -343,54 +343,6 @@ public sealed partial class Renderer2D : IDisposable
         }
     }
 
-    public void DrawScreenTexture(Texture2D texture, ScreenRectangle2D bounds)
-    {
-        RequireFrame();
-        Ensure.NotNull(texture);
-        SelectTexture(texture, new(TextureAddressMode.Clamp, TextureAddressMode.Clamp, TextureFilter.Linear));
-        TexturedQuad(bounds, new(0, 0, texture.Width, texture.Height), texture.Width, texture.Height, Color4b.White);
-    }
-
-    /// <summary>Draws a transient convex world-space polygon without creating a scene object.</summary>
-    public void DrawWorldConvexPolygon(ReadOnlySpan<Vector2f> points, Color4b color) =>
-        DrawWorldConvexPolygon(points, color, null, 0f);
-
-    /// <summary>Draws a transient convex world-space polygon with optional fill and outline in world units.</summary>
-    public void DrawWorldConvexPolygon(ReadOnlySpan<Vector2f> points, Color4b? fillColor,
-        Color4b? outlineColor = null, float worldStrokeWidth = 0f)
-    {
-        RequireFrame();
-        Ensure.ThrowIfTooShort(points, 3);
-        if (fillColor is null && outlineColor is null)
-        {
-            throw new ArgumentException("Provide a fill color, an outline color, or both.", nameof(fillColor));
-        }
-
-        foreach (var point in points)
-        {
-            Ensure.Finite(point, nameof(points));
-        }
-
-        SelectBatch(null, null);
-        var matrix = View.WorldToDeviceMatrix;
-        if (fillColor is { } fill)
-        {
-            foreach (var triangle in MeshTopology.TriangleFan(points))
-            {
-                Triangle(
-                    Vertex(Vector2f.Transform(triangle.A, matrix), fill),
-                    Vertex(Vector2f.Transform(triangle.B, matrix), fill),
-                    Vertex(Vector2f.Transform(triangle.C, matrix), fill));
-            }
-        }
-
-        if (outlineColor is { } outline && worldStrokeWidth > 0f)
-        {
-            var screenWidth = Math.Max(1f, worldStrokeWidth * View.PixelsPerWorldUnit);
-            StrokePolygon(points, matrix, outline, screenWidth);
-        }
-    }
-
     private void TexturedQuad(ScreenRectangle2D bounds, ScreenRectangle2D source, int width, int height, Color4b color)
     {
         var a = Vertex(new(bounds.Left, bounds.Top), color, new(source.Left / width, source.Top / height));
@@ -399,78 +351,6 @@ public sealed partial class Renderer2D : IDisposable
         var d = Vertex(new(bounds.Left, bounds.Bottom), color, new(source.Left / width, source.Bottom / height));
         Triangle(a, b, c);
         Triangle(a, c, d);
-    }
-
-    public void DrawWorldCircle(Vector2f center, float radius, Color4b color, float strokeWidth = 2f)
-    {
-        RequireFrame();
-        Ensure.NonNegative(radius);
-        Ensure.Positive(strokeWidth);
-        SelectBatch(null, null);
-        Span<Vector2f> points = stackalloc Vector2f[128];
-        var segments = ShapeTessellation2D.CurveSegments(radius, View.WorldToDeviceMatrix);
-        VertexGenerator2D.WriteCircle(points[..segments], center, radius);
-        StrokePolygon(points[..segments], View.WorldToDeviceMatrix, color, strokeWidth);
-    }
-
-    /// <summary>Draws a world circle with stroke width specified in world units, scaling with camera zoom.</summary>
-    public void DrawWorldThickCircle(Vector2f center, float radius, Color4b color, float worldStrokeWidth)
-    {
-        RequireFrame();
-        Ensure.Positive(worldStrokeWidth);
-        var screenWidth = Math.Max(1f, worldStrokeWidth * View.PixelsPerWorldUnit);
-        DrawWorldCircle(center, radius, color, screenWidth);
-    }
-
-    public void DrawWorldPolyline(ReadOnlySpan<Vector2f> points, Color4b color, float strokeWidth = 2f,
-        LineCap2D cap = LineCap2D.Butt)
-    {
-        RequireFrame();
-        Ensure.Positive(strokeWidth);
-        ValidateLineCap(cap);
-        foreach (var point in points)
-        {
-            Ensure.Finite(point, nameof(points));
-        }
-
-        SelectBatch(null, null);
-        for (var i = 1; i < points.Length; i++)
-        {
-            Line(View.WorldToDevice(points[i - 1]), View.WorldToDevice(points[i]), color, strokeWidth,
-                i == 1 ? cap : LineCap2D.Butt,
-                i == points.Length - 1 ? cap : LineCap2D.Butt);
-        }
-    }
-
-    /// <summary>Draws a polyline with stroke width specified in world units, scaling with camera zoom.</summary>
-    public void DrawWorldThickPolyline(ReadOnlySpan<Vector2f> points, float worldStrokeWidth, Color4b color,
-        LineCap2D cap = LineCap2D.Butt)
-    {
-        RequireFrame();
-        Ensure.Positive(worldStrokeWidth);
-        ValidateLineCap(cap);
-        var screenWidth = Math.Max(1f, worldStrokeWidth * View.PixelsPerWorldUnit);
-        DrawWorldPolyline(points, color, screenWidth, cap);
-    }
-
-    public void DrawGrid(float spacing = 50f, int majorLineEvery = 5)
-    {
-        RequireFrame();
-        Ensure.Positive(spacing);
-        Ensure.Positive(majorLineEvery);
-        SelectBatch(null, null);
-        var visible = View.VisibleWorldBounds;
-        for (var x = (int)MathF.Floor(visible.Left / spacing); x <= (int)MathF.Ceiling(visible.Right / spacing); x++)
-        {
-            Line(View.WorldToDevice(new(x * spacing, visible.Bottom)), View.WorldToDevice(new(x * spacing, visible.Top)),
-                x == 0 ? DebugTheme.GridAxis : x % majorLineEvery == 0 ? DebugTheme.GridMajor : DebugTheme.GridMinor, x == 0 ? 2 : 1);
-        }
-
-        for (var y = (int)MathF.Floor(visible.Bottom / spacing); y <= (int)MathF.Ceiling(visible.Top / spacing); y++)
-        {
-            Line(View.WorldToDevice(new(visible.Left, y * spacing)), View.WorldToDevice(new(visible.Right, y * spacing)),
-                y == 0 ? DebugTheme.GridAxis : y % majorLineEvery == 0 ? DebugTheme.GridMajor : DebugTheme.GridMinor, y == 0 ? 2 : 1);
-        }
     }
 
     private void StrokePolygon(ReadOnlySpan<Vector2f> points, Matrix3x2 matrix, Color4b color, float width)
@@ -488,14 +368,10 @@ public sealed partial class Renderer2D : IDisposable
     }
 
     private void Line(Vector2f start, Vector2f end, Color4b color, float width,
-        LineCap2D startCap = LineCap2D.Butt, LineCap2D endCap = LineCap2D.Butt) =>
-        Line(start, end, color, width, width, startCap, endCap);
-
-    private void Line(Vector2f start, Vector2f end, Color4b color, float startWidth, float endWidth,
         LineCap2D startCap = LineCap2D.Butt, LineCap2D endCap = LineCap2D.Butt)
     {
         Span<Vector2f> vertices = stackalloc Vector2f[StrokeTessellation2D.MaximumSegmentVertices];
-        var count = StrokeTessellation2D.WriteSegment(vertices, start, end, startWidth, endWidth, startCap, endCap);
+        var count = StrokeTessellation2D.WriteSegment(vertices, start, end, width, startCap, endCap);
         foreach (var triangle in MeshTopology.TriangleList(vertices[..count]))
         {
             Triangle(Vertex(triangle.A, color), Vertex(triangle.B, color), Vertex(triangle.C, color));

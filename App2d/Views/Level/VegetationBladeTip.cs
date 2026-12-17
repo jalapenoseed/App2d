@@ -44,7 +44,7 @@ public sealed class VegetationBladeTip
             var closed = ring[..(world.Length + 1)];
             world.CopyTo(closed);
             closed[^1] = world[0];
-            renderer.DrawWorldThickPolyline(closed, polygon.OutlineWidth, outline.ScaleAlpha(opacity));
+            renderer.DrawWorldPolyline(closed, outline.ScaleAlpha(opacity), polygon.OutlineWidth, units: StrokeUnits2D.World);
         }
     }
 }

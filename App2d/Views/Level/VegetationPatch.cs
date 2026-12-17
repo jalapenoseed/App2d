@@ -1,4 +1,5 @@
 using App2d.Core.Geometry.Meshes.Tessellation;
+using App2d.Core.Rendering;
 using App2d.Core.Validation;
 using App2d.Rendering;
 
@@ -238,7 +239,7 @@ public sealed class VegetationPatch
                 outline[count++] = Edge(blade, index / (float)SegmentCount, wind, 1f);
             }
 
-            renderer.DrawWorldThickPolyline(outline[..count], Ink(OutlineWidth * 2f), InkColor);
+            renderer.DrawWorldPolyline(outline[..count], InkColor, Ink(OutlineWidth * 2f), units: StrokeUnits2D.World);
 
             for (var index = 0; index < points; index++)
             {
@@ -313,8 +314,8 @@ public sealed class VegetationPatch
             stem[index] = FlowerPoint(flower, index / (float)SegmentCount, wind);
         }
 
-        renderer.DrawWorldThickPolyline(stem, Ink(1.9f), InkColor);
-        renderer.DrawWorldThickPolyline(stem, Ink(0.85f), StemColor);
+        renderer.DrawWorldPolyline(stem, InkColor, Ink(1.9f), units: StrokeUnits2D.World);
+        renderer.DrawWorldPolyline(stem, StemColor, Ink(0.85f), units: StrokeUnits2D.World);
 
         var leafRoot = FlowerPoint(flower, 0.35f, wind);
         var leaf = new Blade(leafRoot, 8f * scale, 4f * scale, 6f * scale, flower.Phase, 0.3f, _style.LightColor,
@@ -335,7 +336,7 @@ public sealed class VegetationPatch
         outline[2] = Edge(leaf, 1f, wind, -1f);
         outline[3] = Edge(leaf, 0.5f, wind, 1f);
         outline[4] = Edge(leaf, 0f, wind, 1f);
-        renderer.DrawWorldThickPolyline(outline, Ink(DetailOutlineWidth), InkColor);
+        renderer.DrawWorldPolyline(outline, InkColor, Ink(DetailOutlineWidth), units: StrokeUnits2D.World);
 
         var head = FlowerHead(flower, wind);
         for (var petal = 0; petal < 5; petal++)
@@ -352,7 +353,7 @@ public sealed class VegetationPatch
         Span<Vector2f> points = stackalloc Vector2f[DiscCorners];
         VertexGenerator2D.WriteCircle(points, center, radius);
         renderer.DrawWorldConvexPolygon(points, color);
-        renderer.DrawWorldThickCircle(center, radius, InkColor, Ink(DetailOutlineWidth));
+        renderer.DrawWorldCircle(center, radius, InkColor, Ink(DetailOutlineWidth), StrokeUnits2D.World);
     }
 
     /// <summary>An ink width scaled to this patch's blade size, in world units.</summary>

@@ -17,7 +17,7 @@ public sealed partial class Renderer2D
     private readonly MeshBufferCache<MeshKey> _meshes = new();
 
     /// <summary>Maximum resident mesh-buffer bytes. Eviction happens after submission.</summary>
-    public long MeshCacheBudgetBytes
+    internal long MeshCacheBudgetBytes
     {
         get;
         set
@@ -26,17 +26,17 @@ public sealed partial class Renderer2D
             field = value;
         }
     } = 32 * 1024 * 1024;
-    public long CachedMeshBytes => _meshes.Bytes;
+    internal long CachedMeshBytes => _meshes.Bytes;
     /// <summary>Total retained mesh uploads since construction; matrices and solid colors do not cause uploads.</summary>
-    public long MeshUploadCount { get; private set; }
-    public long MeshDrawCount { get; private set; }
+    internal long MeshUploadCount { get; private set; }
+    internal long MeshDrawCount { get; private set; }
 
     /// <summary>
     /// Draws reusable local geometry with a material and local-to-world transform. Built-in materials retain
     /// indexed GPU buffers; custom vertex-color functions are evaluated at each draw in the triangle batch.
     /// Keep the mesh instance to reuse its upload. Draw order is the same as call order.
     /// </summary>
-    public void DrawMesh(TriangleMesh2D mesh, IShader2D material, Matrix3x2 localToWorld)
+    internal void DrawMesh(TriangleMesh2D mesh, IShader2D material, Matrix3x2 localToWorld)
     {
         RequireFrame();
         Ensure.NotNull(mesh);
@@ -46,7 +46,7 @@ public sealed partial class Renderer2D
         DrawMeshCore(mesh, View.LocalToDevice(localToWorld), mesh.Bounds, material);
     }
 
-    public void DrawMesh(TriangleMesh2D mesh, IShader2D material) => DrawMesh(mesh, material, Matrix3x2.Identity);
+    internal void DrawMesh(TriangleMesh2D mesh, IShader2D material) => DrawMesh(mesh, material, Matrix3x2.Identity);
 
     private void DrawMeshCore(TriangleMesh2D mesh, Matrix3x2 localToDevice, Rect2f bounds, IShader2D material)
     {
@@ -165,7 +165,7 @@ public sealed partial class Renderer2D
     }
 
     /// <summary>Releases retained mesh buffers. Later draws upload them again.</summary>
-    public void ClearMeshCache()
+    internal void ClearMeshCache()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _meshes.Dispose();

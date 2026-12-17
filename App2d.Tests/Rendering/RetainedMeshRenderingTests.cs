@@ -141,10 +141,10 @@ public sealed class RetainedMeshRenderingTests
         var mesh = Quad(24);
         renderer.BeginFrame(128, 128);
         renderer.Clear(Color4b.Transparent);
-        renderer.DrawShape(Rectangle2D.FromSize(96, 96), Color4b.Red);
+        renderer.Draw(Rectangle2D.FromSize(96, 96), RenderMaterial2D.FromColors(Color4b.Red));
         renderer.DrawMesh(mesh, new SolidColorShader(new Color4b(0, 0, 255, 128)), Matrix3x2.CreateTranslation(8, 0));
         renderer.DrawMesh(Quad(8), new LinearGradientShader(Color4b.Lime, Color4b.Lime));
-        renderer.DrawShape(Rectangle2D.FromSize(8, 8), Color4b.Yellow);
+        renderer.Draw(Rectangle2D.FromSize(8, 8), RenderMaterial2D.FromColors(Color4b.Yellow));
         renderer.EndFrame();
         var pixels = graphics.ReadPixels();
         Assert.Equal(Color4b.Yellow, pixels[64 * 128 + 64]);

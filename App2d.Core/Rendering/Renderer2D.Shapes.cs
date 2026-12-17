@@ -1,6 +1,5 @@
 using App2d.Core.Collision;
 using App2d.Core.Geometry.Bounds;
-using App2d.Core.Geometry.Intersection;
 using App2d.Core.Geometry.Meshes;
 using App2d.Core.Geometry.Meshes.Tessellation;
 using App2d.Core.Geometry.Primitives;
@@ -8,7 +7,6 @@ using App2d.Core.Geometry.Primitives.Operations;
 using App2d.Core.Geometry.Shapes;
 using App2d.Core.Mathematics.Transforms;
 using App2d.Core.Rendering;
-using App2d.Core.Rendering.Characters;
 using App2d.Core.Rendering.Textures;
 using App2d.Core.Validation;
 using Microsoft.Xna.Framework.Graphics;
@@ -21,7 +19,7 @@ public sealed partial class Renderer2D
 {
     private LayeredMesh? _surfaceMesh;
 
-    /// <summary>Draws a single finite outline, with optional local markings and vertex effects, in scene order.</summary>
+    /// <summary>Draws a shape with a material (fill and/or outline), optional local-to-world transform, and optional local surface effects.</summary>
     public void Draw(Shape2D shape, RenderMaterial2D material, Matrix3x2 localToWorld,
         ImmutableArray<RenderEffect2D> effects = default)
     {
@@ -30,10 +28,21 @@ public sealed partial class Renderer2D
         Ensure.NotNull(material);
         Ensure.Finite(localToWorld);
         var matrix = View.LocalToDevice(localToWorld);
+        if (effects.IsDefaultOrEmpty)
+        {
+            DrawMaterialShape(shape, matrix, ShapeBounds2D.Calculate(shape), material);
+            return;
+        }
+
         var surface = _surfaceMesh ??= new(256);
         surface.Clear();
         surface.PixelsPerUnit = MathF.Max(matrix.X.Length(), matrix.Y.Length());
-        ShapePainter2D.Paint(surface, shape, material, Frame3D.Identity, effects, _effectTime);
+        var surfaceMaterial = material.OutlineUnits == StrokeUnits2D.Pixels
+            && material.Outline is { Width: > 0 and var pixelWidth } outline
+            && surface.PixelsPerUnit > 0
+            ? material with { Outline = outline with { Width = pixelWidth / surface.PixelsPerUnit, Units = StrokeUnits2D.World } }
+            : material;
+        ShapePainter2D.Paint(surface, shape, surfaceMaterial, Frame3D.Identity, effects, _effectTime);
         SelectBatch(null, null);
         var vertices = surface.Vertices;
         for (var i = 0; i < vertices.Length; i += 3)
@@ -47,7 +56,31 @@ public sealed partial class Renderer2D
     public void Draw(Shape2D shape, RenderMaterial2D material, ImmutableArray<RenderEffect2D> effects = default) =>
         Draw(shape, material, Matrix3x2.Identity, effects);
 
-    /// <summary>Draws a local shape with the same material and placement it would have in a scene.</summary>
+    /// <summary>Draws the shape and pose of a collider with a material (such as a debug overlay).</summary>
+    public void Draw(Collider2D collider, RenderMaterial2D material)
+    {
+        RequireFrame();
+        Ensure.NotNull(collider);
+        Ensure.NotNull(material);
+        if (!IsCulled(collider.WorldBounds))
+        {
+            DrawMaterialShape(collider.Shape, View.LocalToDevice(collider.Pose.ToMatrix()), collider.LocalBounds, material);
+        }
+    }
+
+    /// <summary>Draws the shape and transform of an existing world visual with an override material.</summary>
+    public void Draw(WorldObject2D worldObject, RenderMaterial2D material)
+    {
+        RequireFrame();
+        Ensure.NotNull(worldObject);
+        Ensure.NotNull(material);
+        if (!IsCulled(worldObject.WorldBounds))
+        {
+            DrawMaterialShape(worldObject.Shape, View.LocalToDevice(worldObject.Matrix), worldObject.LocalBounds, material);
+        }
+    }
+
+    /// <summary>Draws a local shape with the same shader and placement it would have in a scene.</summary>
     public void Draw(Shape2D shape, Matrix3x2 localToWorld, IShader2D material)
     {
         RequireFrame();
@@ -74,74 +107,25 @@ public sealed partial class Renderer2D
         FillShape(shape, matrix, localBounds.IsFinite ? localBounds : GetVisibleLocalBounds(matrix), material);
     }
 
-    /// <summary>Draws a shape in world coordinates, with a fill, an outline, or both.</summary>
-    public void DrawShape(Shape2D shape, Color4b? fillColor = null, Color4b? outlineColor = null,
-        float screenStrokeWidth = 2f) =>
-        DrawShape(shape, Matrix3x2.Identity, fillColor, outlineColor, screenStrokeWidth);
-
-    /// <summary>Draws a local shape through a local-to-world transform.</summary>
-    public void DrawShape(Shape2D shape, Matrix3x2 localToWorld, Color4b? fillColor = null, Color4b? outlineColor = null, float screenStrokeWidth = 2f)
-    {
-        RequireFrame();
-        Ensure.NotNull(shape);
-        ValidateShapeStyle(fillColor, outlineColor, screenStrokeWidth);
-        Ensure.Finite(localToWorld);
-        var bounds = ShapeBounds2D.Calculate(shape);
-        var matrix = View.LocalToDevice(localToWorld);
-        DrawShapeCore(shape, matrix, bounds, fillColor, outlineColor, screenStrokeWidth);
-    }
-
-    /// <summary>Draws a local shape through a similarity pose.</summary>
-    public void DrawShape(Shape2D shape, Similarity2D pose, Color4b? fillColor = null, Color4b? outlineColor = null, float screenStrokeWidth = 2f)
-    {
-        pose.Validate();
-        DrawShape(shape, pose.ToMatrix(), fillColor, outlineColor, screenStrokeWidth);
-    }
-
-    /// <summary>Draws the shape and pose of a collider.</summary>
-    public void DrawShape(Collider2D item, Color4b? fillColor = null, Color4b? outlineColor = null,
-        float screenStrokeWidth = 2f)
-    {
-        RequireFrame();
-        Ensure.NotNull(item);
-        ValidateShapeStyle(fillColor, outlineColor, screenStrokeWidth);
-        if (IsCulled(item.WorldBounds))
-        {
-            return;
-        }
-
-        var matrix = View.LocalToDevice(item.Pose.ToMatrix());
-        DrawShapeCore(item.Shape, matrix, item.LocalBounds, fillColor, outlineColor, screenStrokeWidth);
-    }
-
-    /// <summary>Draws the shape and transform of an existing world visual.</summary>
-    public void DrawShape(WorldObject2D item, Color4b? fillColor = null, Color4b? outlineColor = null,
-        float screenStrokeWidth = 2f)
-    {
-        RequireFrame();
-        Ensure.NotNull(item);
-        ValidateShapeStyle(fillColor, outlineColor, screenStrokeWidth);
-        if (IsCulled(item.WorldBounds))
-        {
-            return;
-        }
-
-        var matrix = View.LocalToDevice(item.Matrix);
-        DrawShapeCore(item.Shape, matrix, item.LocalBounds, fillColor, outlineColor, screenStrokeWidth);
-    }
-
-    private void DrawShapeCore(Shape2D shape, Matrix3x2 matrix, Rect2f bounds,
-        Color4b? fillColor, Color4b? outlineColor, float width)
+    private void DrawMaterialShape(Shape2D shape, Matrix3x2 matrix, Rect2f bounds, RenderMaterial2D material)
     {
         SelectBatch(null, null);
-        if (fillColor is { } fill)
+        if (material.ToShader() is { } shader)
         {
-            FillShape(shape, matrix, bounds.IsFinite ? bounds : GetVisibleLocalBounds(matrix), new SolidColorShader(fill));
+            FillShape(shape, matrix, bounds.IsFinite ? bounds : GetVisibleLocalBounds(matrix), shader);
         }
 
-        if (outlineColor is { } outline)
+        if (material.Edge is { } edge)
         {
-            OutlineShape(shape, matrix, bounds, outline, width);
+            if (material.OutlineUnits == StrokeUnits2D.Pixels)
+            {
+                OutlineShape(shape, matrix, bounds, edge.Color, edge.Width);
+            }
+            else
+            {
+                var pixelsPerUnit = MathF.Sqrt(MathF.Abs(matrix.GetDeterminant()));
+                OutlineShape(shape, matrix, bounds, edge.Color, Math.Max(1f, edge.Width * pixelsPerUnit), LineCap2D.Round);
+            }
         }
     }
 
@@ -195,18 +179,6 @@ public sealed partial class Renderer2D
         }
     }
 
-    public void DrawShapeOutline(Collider2D item, Color4b color, float screenStrokeWidth = 2f) =>
-        DrawShape(item, outlineColor: color, screenStrokeWidth: screenStrokeWidth);
-
-    public void DrawShapeOverlay(Collider2D item, Color4b fillColor, Color4b outlineColor, float screenStrokeWidth = 2f) =>
-        DrawShape(item, fillColor, outlineColor, screenStrokeWidth);
-
-    public void DrawShapeOutline(WorldObject2D item, Color4b color, float screenStrokeWidth = 2f) =>
-        DrawShape(item, outlineColor: color, screenStrokeWidth: screenStrokeWidth);
-
-    public void DrawShapeOverlay(WorldObject2D item, Color4b fillColor, Color4b outlineColor, float screenStrokeWidth = 2f) =>
-        DrawShape(item, fillColor, outlineColor, screenStrokeWidth);
-
     /// <summary>Strokes a shape's outline at a width in device pixels. <paramref name="join"/> caps the start of every segment, which on a closed outline is every corner once.</summary>
     private void OutlineShape(Shape2D shape, Matrix3x2 matrix, Rect2f bounds, Color4b color, float width, LineCap2D join = LineCap2D.Butt)
     {
@@ -228,134 +200,102 @@ public sealed partial class Renderer2D
         }
     }
 
-    /// <summary>Draws an indexed triangle mesh. The outline follows edges used by exactly one triangle.</summary>
-    public void DrawTriangleMesh(TriangleMesh2D mesh, Color4b? fillColor = null, Color4b? outlineColor = null,
-        float screenStrokeWidth = 2f) =>
-        DrawTriangleMesh(mesh, Matrix3x2.Identity, fillColor, outlineColor, screenStrokeWidth);
-
-    /// <summary>Draws an indexed mesh through a local-to-world transform.</summary>
-    public void DrawTriangleMesh(TriangleMesh2D mesh, Matrix3x2 localToWorld, Color4b? fillColor = null,
-        Color4b? outlineColor = null, float screenStrokeWidth = 2f)
-    {
-        RequireFrame();
-        Ensure.NotNull(mesh);
-        ValidateShapeStyle(fillColor, outlineColor, screenStrokeWidth);
-        Ensure.Finite(localToWorld);
-        SelectBatch(null, null);
-        var matrix = View.LocalToDevice(localToWorld);
-        if (fillColor is { } fill)
-        {
-            DrawMeshCore(mesh, matrix, mesh.Bounds, new SolidColorShader(fill));
-        }
-        if (outlineColor is not { } outline)
-        {
-            return;
-        }
-
-        foreach (var edge in mesh.BoundarySegments)
-        {
-            StrokeSegment(edge, matrix, outline, screenStrokeWidth);
-        }
-    }
-
-    /// <summary>Draws a finite world-space segment with pixel-sized width and optional caps.</summary>
+    /// <summary>Draws a finite world-space segment with width in device pixels or world units, and optional caps.</summary>
     public void DrawWorldSegment(Vector2f start, Vector2f end, Color4b color,
-        float screenStrokeWidth = 2f, LineCap2D cap = LineCap2D.Butt)
+        float strokeWidth = 2f, LineCap2D cap = LineCap2D.Butt, StrokeUnits2D units = StrokeUnits2D.Pixels)
     {
         RequireFrame();
         Ensure.Finite(start);
         Ensure.Finite(end);
-        Ensure.Positive(screenStrokeWidth);
+        var width = DeviceStrokeWidth(strokeWidth, units);
         ValidateLineCap(cap);
         SelectBatch(null, null);
-        Line(View.WorldToDevice(start), View.WorldToDevice(end), color, screenStrokeWidth, cap, cap);
+        Line(View.WorldToDevice(start), View.WorldToDevice(end), color, width, cap, cap);
     }
 
-    /// <summary>Draws a segment with width specified in world units, scaling with camera zoom.</summary>
-    public void DrawWorldThickSegment(Vector2f start, Vector2f end, float worldWidth, Color4b color,
-        LineCap2D cap = LineCap2D.Butt) =>
-        DrawWorldThickSegment(start, end, worldWidth, worldWidth, color, cap, cap);
-
-    /// <summary>Draws a tapered segment with start and end widths specified in world units, scaling with camera zoom.</summary>
-    public void DrawWorldThickSegment(Vector2f start, Vector2f end, float startWorldWidth, float endWorldWidth,
-        Color4b color, LineCap2D startCap = LineCap2D.Butt, LineCap2D endCap = LineCap2D.Butt)
+    /// <summary>Draws a world-space circle outline with width in device pixels or world units.</summary>
+    public void DrawWorldCircle(Vector2f center, float radius, Color4b color,
+        float strokeWidth = 2f, StrokeUnits2D units = StrokeUnits2D.Pixels)
     {
         RequireFrame();
-        Ensure.Finite(start);
-        Ensure.Finite(end);
-        Ensure.Positive(startWorldWidth);
-        Ensure.Positive(endWorldWidth);
-        ValidateLineCap(startCap);
-        ValidateLineCap(endCap);
+        Ensure.NonNegative(radius);
+        var width = DeviceStrokeWidth(strokeWidth, units);
         SelectBatch(null, null);
-        var ppu = View.PixelsPerWorldUnit;
-        Line(View.WorldToDevice(start), View.WorldToDevice(end), color,
-            Math.Max(1f, startWorldWidth * ppu), Math.Max(1f, endWorldWidth * ppu), startCap, endCap);
+        Span<Vector2f> points = stackalloc Vector2f[128];
+        var segments = ShapeTessellation2D.CurveSegments(radius, View.WorldToDeviceMatrix);
+        VertexGenerator2D.WriteCircle(points[..segments], center, radius);
+        StrokePolygon(points[..segments], View.WorldToDeviceMatrix, color, width);
     }
 
-    /// <summary>Draws the visible part of an infinite world-space line.</summary>
-    public void DrawWorldLine(Line2D line, Color4b color, float screenStrokeWidth = 2f)
+    /// <summary>Draws a world-space polyline with width in device pixels or world units, and optional endpoint caps.</summary>
+    public void DrawWorldPolyline(ReadOnlySpan<Vector2f> points, Color4b color,
+        float strokeWidth = 2f, LineCap2D cap = LineCap2D.Butt, StrokeUnits2D units = StrokeUnits2D.Pixels)
     {
         RequireFrame();
-        if (!line.IsValid)
+        var width = DeviceStrokeWidth(strokeWidth, units);
+        ValidateLineCap(cap);
+        foreach (var point in points)
         {
-            throw new ArgumentException("The line needs a valid direction.", nameof(line));
-        }
-
-        Ensure.Positive(screenStrokeWidth);
-        var deviceLine = Line2D.Create(View.WorldToDevice(line.Origin),
-            Vector2f.TransformNormal(line.Direction, View.WorldToDeviceMatrix));
-        if (!deviceLine.TryClipToRectangle(PaddedDeviceBounds(screenStrokeWidth), out var start, out var end))
-        {
-            return;
+            Ensure.Finite(point, nameof(points));
         }
 
         SelectBatch(null, null);
-        Line(start, end, color, screenStrokeWidth);
+        for (var i = 1; i < points.Length; i++)
+        {
+            Line(View.WorldToDevice(points[i - 1]), View.WorldToDevice(points[i]), color, width,
+                i == 1 ? cap : LineCap2D.Butt,
+                i == points.Length - 1 ? cap : LineCap2D.Butt);
+        }
     }
 
-    /// <summary>Draws the visible part of a world-space ray. Its origin can have a cap.</summary>
-    public void DrawWorldRay(Ray2D ray, Color4b color, float screenStrokeWidth = 2f,
-        LineCap2D originCap = LineCap2D.Butt)
+    /// <summary>Draws a transient convex world-space polygon without creating a scene object.</summary>
+    public void DrawWorldConvexPolygon(ReadOnlySpan<Vector2f> points, Color4b color) =>
+        DrawWorldConvexPolygon(points, color, null, 0f);
+
+    /// <summary>Draws a transient convex world-space polygon with optional fill and outline.</summary>
+    public void DrawWorldConvexPolygon(ReadOnlySpan<Vector2f> points, Color4b? fillColor,
+        Color4b? outlineColor = null, float strokeWidth = 0f, StrokeUnits2D units = StrokeUnits2D.World)
     {
         RequireFrame();
-        if (!ray.IsValid)
-        {
-            throw new ArgumentException("The ray needs a valid direction.", nameof(ray));
-        }
-
-        Ensure.Positive(screenStrokeWidth);
-        ValidateLineCap(originCap);
-        var deviceOrigin = View.WorldToDevice(ray.Origin);
-        var bounds = PaddedDeviceBounds(screenStrokeWidth);
-        var deviceRay = Ray2D.Create(deviceOrigin,
-            Vector2f.TransformNormal(ray.Direction, View.WorldToDeviceMatrix));
-        if (!deviceRay.TryClipToRectangle(bounds, out var start, out var end))
-        {
-            return;
-        }
-
-        SelectBatch(null, null);
-        Line(start, end, color, screenStrokeWidth, bounds.Contains(deviceOrigin) ? originCap : LineCap2D.Butt);
-    }
-
-    private Rect2f PaddedDeviceBounds(float width)
-    {
-        var padding = width * 0.5f + 1f;
-        return Rect2f.Create(View.TargetBounds.Min - new Vector2f(padding).ToVector2f(), View.TargetBounds.Max + new Vector2f(padding).ToVector2f());
-    }
-
-    private static void ValidateShapeStyle(Color4b? fillColor, Color4b? outlineColor, float width)
-    {
+        Ensure.ThrowIfTooShort(points, 3);
         if (fillColor is null && outlineColor is null)
         {
             throw new ArgumentException("Provide a fill color, an outline color, or both.", nameof(fillColor));
         }
 
-        if (outlineColor is not null)
+        foreach (var point in points)
         {
-            Ensure.Positive(width);
+            Ensure.Finite(point, nameof(points));
         }
+
+        SelectBatch(null, null);
+        var matrix = View.WorldToDeviceMatrix;
+        if (fillColor is { } fill)
+        {
+            foreach (var triangle in MeshTopology.TriangleFan(points))
+            {
+                Triangle(
+                    Vertex(Vector2f.Transform(triangle.A, matrix), fill),
+                    Vertex(Vector2f.Transform(triangle.B, matrix), fill),
+                    Vertex(Vector2f.Transform(triangle.C, matrix), fill));
+            }
+        }
+
+        if (outlineColor is { } outline && strokeWidth > 0f)
+        {
+            StrokePolygon(points, matrix, outline, DeviceStrokeWidth(strokeWidth, units));
+        }
+    }
+
+    private float DeviceStrokeWidth(float width, StrokeUnits2D units)
+    {
+        Ensure.Positive(width);
+        return units switch
+        {
+            StrokeUnits2D.Pixels => width,
+            StrokeUnits2D.World => Math.Max(1f, width * View.PixelsPerWorldUnit),
+            _ => throw new ArgumentOutOfRangeException(nameof(units))
+        };
     }
 
     private static void ValidateLineCap(LineCap2D cap)
@@ -365,5 +305,4 @@ public sealed partial class Renderer2D
             throw new ArgumentOutOfRangeException(nameof(cap));
         }
     }
-
 }
