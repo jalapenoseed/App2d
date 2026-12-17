@@ -9,24 +9,6 @@ namespace App2d.Core.Rendering;
 /// <summary>Paints one finite outline on the mesh's current layer. Effects work in the shape's local coordinates.</summary>
 public static class ShapePainter2D
 {
-    public static void Paint(LayeredMesh mesh, Shape2D shape, RenderMaterial2D material, Frame2D placement,
-        ImmutableArray<RenderEffect2D> effects = default, float time = 0)
-    {
-        var segments = Segments(shape, mesh.PixelsPerUnit, new(placement.XAxis, 0), new(placement.YAxis, 0));
-        if (!effects.IsDefaultOrEmpty)
-        {
-            PaintSurface(mesh, shape, material, effects, Frame3D.FromPlanar(placement), time, segments);
-            return;
-        }
-        if (material.FillColor is { } fill)
-        {
-            var first = mesh.Count;
-            mesh.Fill(shape, placement, fill, segments);
-            mesh.ApplyGradient(first, material, fill, new(placement.YAxis, 0));
-        }
-        if (material.Edge is { } edge) mesh.Outline(shape, placement, edge.Color, edge.Width, segments);
-    }
-
     public static void Paint(LayeredMesh mesh, Shape2D shape, RenderMaterial2D material, Frame3D placement,
         ImmutableArray<RenderEffect2D> effects = default, float time = 0)
     {

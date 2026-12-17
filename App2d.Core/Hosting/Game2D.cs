@@ -1,5 +1,6 @@
 using App2d.Core.Collision;
 using App2d.Core.Assets;
+using App2d.Core.Geometry.Primitives.Operations;
 using App2d.Core.Input;
 using App2d.Core.Physics;
 using App2d.Core.Rendering;
@@ -79,7 +80,7 @@ public abstract class Game2D : IDisposable
     {
         if (DrawGrid)
         {
-            renderer.DrawGrid();
+            DrawDebugGrid(renderer);
         }
 
         if (DrawCollisionShapes && PhysicsWorld is { } physicsWorld)
@@ -92,7 +93,7 @@ public abstract class Game2D : IDisposable
                 if (collider.IsEnabled)
                 {
                     var (fill, outline) = DebugColors(collider);
-                    renderer.DrawShapeOverlay(collider, fill, outline, 2f);
+                    renderer.Draw(collider, RenderMaterial2D.FromColors(fill, outline, 2f));
                 }
             }
         }
@@ -120,5 +121,23 @@ public abstract class Game2D : IDisposable
 
         var text = $"{1f / _smoothedFrameSeconds:0.0} FPS   {_smoothedFrameSeconds * 1000f:0.0} ms";
         renderer.DrawScreenLabel(text, new Vector2f(Math.Max(24f, Camera.ViewportSize.X - 265f), 24f));
+    }
+
+    private static void DrawDebugGrid(Renderer2D renderer, float spacing = 50f, int majorLineEvery = 5)
+    {
+        var visible = renderer.View.VisibleWorldBounds;
+        for (var x = (int)MathF.Floor(visible.Left / spacing); x <= (int)MathF.Ceiling(visible.Right / spacing); x++)
+        {
+            renderer.DrawWorldSegment(new(x * spacing, visible.Bottom), new(x * spacing, visible.Top),
+                x == 0 ? DebugTheme.GridAxis : x % majorLineEvery == 0 ? DebugTheme.GridMajor : DebugTheme.GridMinor,
+                x == 0 ? 2f : 1f);
+        }
+
+        for (var y = (int)MathF.Floor(visible.Bottom / spacing); y <= (int)MathF.Ceiling(visible.Top / spacing); y++)
+        {
+            renderer.DrawWorldSegment(new(visible.Left, y * spacing), new(visible.Right, y * spacing),
+                y == 0 ? DebugTheme.GridAxis : y % majorLineEvery == 0 ? DebugTheme.GridMajor : DebugTheme.GridMinor,
+                y == 0 ? 2f : 1f);
+        }
     }
 }

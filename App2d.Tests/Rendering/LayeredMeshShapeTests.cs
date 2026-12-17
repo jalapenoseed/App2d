@@ -176,7 +176,7 @@ public sealed class LayeredMeshShapeTests
         [
             Attachment.Shape("plate", 0, Rectangle2D.FromSize(2, 2), material),
             Attachment.Shape("plate-extruded", 0, Rectangle2D.FromSize(2, 2), material, thickness: .15f),
-            Attachment.Path("stripe", 0, [new(0, -1), new(0, 1)], material),
+            Attachment.Graphic("stripe", 0, RenderGraphic.Path([new(0, -1), new(0, 1)], material)),
             Attachment.Solid("solid", 0, MeshGenerators3D.Extrude(corners, .15f), material),
             Attachment.Skin("skin", skin, [.. skin.Vertices.ToArray().Select(point => new SkinCorner(0, point))], material)
         ];

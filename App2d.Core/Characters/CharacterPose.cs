@@ -101,13 +101,24 @@ public sealed class CharacterPose
     /// <summary>Puts this pose at a position, mirrored across X when <paramref name="mirror"/> is true.</summary>
     public CharacterPose At(Vector2f position, bool mirror) => At(Similarity2D.FromTranslation(position, mirror));
 
-    /// <summary>The state selected for a worn slot, or null when none is. An empty state hides its item.</summary>
+    /// <summary>The state selected for a slot, or null when none is. <see cref="Attachment.Hidden"/> hides what follows the slot.</summary>
     public string? AttachmentState(string slot) => _states?.GetValueOrDefault(slot);
 
     /// <summary>Selects a state for a worn slot.</summary>
     public CharacterPose SetAttachmentState(string slot, string state)
     {
         (_states ??= [])[slot] = state;
+        return this;
+    }
+
+    /// <summary>Whether an attachment is drawn on this pose, by the state of the slot it follows.</summary>
+    public bool Shows(Attachment attachment) => attachment.ShownIn(attachment.StateSlot is { } slot ? AttachmentState(slot) : null);
+
+    /// <summary>Hides whatever follows a slot, or lets it be drawn again with no state selected.</summary>
+    public CharacterPose SetHidden(string slot, bool hidden = true)
+    {
+        if (hidden) SetAttachmentState(slot, Attachment.Hidden);
+        else if (AttachmentState(slot) == Attachment.Hidden) _states!.Remove(slot);
         return this;
     }
 

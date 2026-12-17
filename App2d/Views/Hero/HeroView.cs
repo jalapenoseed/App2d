@@ -99,8 +99,13 @@ public sealed class HeroView : IDisposable
     private static (Vector3f Guard, Vector3f Tip) Blade(CharacterPose pose, MountId mount, Vector2f guard, Vector2f tip) =>
         (pose.MountPoint3D(mount, guard), pose.MountPoint3D(mount, new(tip.X, 0)));
 
+    /// <summary>
+    /// Whether a clip's first swoosh is a backhand: the blade turning round the body the opposite way to a forehand, which
+    /// crosses from the far side toward the viewer. Read from the clip, finely sampled over the swoosh; false when it has none.
+    /// </summary>
     private bool Backhand(SkeletonClip2D clip, MountId mount)
     {
+        // Measured in a method of its own: its query captures a local, and here that would allocate on every frame of a swing.
         if (!_backhands.TryGetValue(clip, out var known))
         {
             _backhands[clip] = known = MeasureBackhand(clip, mount);
@@ -127,6 +132,10 @@ public sealed class HeroView : IDisposable
         return yaw < 0;
     }
 
+    /// <summary>
+    /// Feeds the swoosh the held blade while the clip's swoosh markers say it is swinging. A backhand takes the follow-up
+    /// mark and turns the other way round.
+    /// </summary>
     private void RecordSwoosh(CharacterFrame frame, float seconds, CharacterPose pose)
     {
         var clip = frame.PropClip;

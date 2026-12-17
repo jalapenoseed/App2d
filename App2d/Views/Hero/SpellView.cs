@@ -4,6 +4,7 @@ using App2d.Core;
 using App2d.Core.Audio;
 using App2d.Core.Geometry.Shapes;
 using App2d.Core.Mathematics.Transforms;
+using App2d.Core.Rendering;
 using App2d.Core.Rendering.Textures;
 using App2d.Rendering;
 using App2d.Simulation.Player;
@@ -286,7 +287,7 @@ public sealed class SpellView(ISoundEffectSink2D<SoundEffect> sounds, TextureCac
     }
 
     private static void DrawDisk(Renderer2D renderer, Vector2f center, float radius, Color4b color) =>
-        renderer.DrawShape(Disk, Similarity2D.FromTranslation(center).WithScale(radius), fillColor: color);
+        renderer.Draw(Disk, RenderMaterial2D.FromColors(color), Similarity2D.FromTranslation(center).WithScale(radius).ToMatrix());
 
     private static void DrawLightningOrb(Renderer2D renderer, Similarity2D orb)
     {

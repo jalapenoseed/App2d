@@ -32,9 +32,6 @@ public readonly record struct PartCollider(
         return new(name, collision, ToCollisionShape(shape), offset, group);
     }
 
-    public static PartCollider Capsule(string name, CollisionMask collision, Vector2f start, Vector2f end, float radius, string? group = null) =>
-        new(name, collision, Capsule2.Create(start, end, MathF.Max(radius, .01f)), default, group);
-
     public static Shape2D ToCollisionShape(Shape2D shape) => shape switch
     {
         ConvexShape2D or CompositeShape2D => shape,
@@ -69,8 +66,6 @@ public readonly record struct PartCollider(
 /// </summary>
 public sealed record CharacterPart(string Name, RenderGraphic Visual) : IValidatable
 {
-    private Rect2f? _bounds;
-
     public CharacterPart(string name) : this(name, RenderGraphic.Empty) { }
 
     /// <summary>2D functional colliders in this part's local axes.</summary>
@@ -103,10 +98,7 @@ public sealed record CharacterPart(string Name, RenderGraphic Visual) : IValidat
         };
 
     /// <summary>Local 2D bounding box enclosing this part's visual (or its colliders when purely invisible).</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Rect2f Bounds() => _bounds ??= CalculateBounds();
-
-    private Rect2f CalculateBounds()
+    public Rect2f Bounds()
     {
         if (Visual.Bounds.IsFinite) return Visual.Bounds;
         if (!Colliders.IsDefaultOrEmpty)
@@ -130,28 +122,6 @@ public sealed record CharacterPart(string Name, RenderGraphic Visual) : IValidat
     /// <summary>Explicit <see cref="Guard"/> when given, otherwise named point "guard", otherwise the local origin.</summary>
     public Vector2f EffectiveGuard => Guard ?? (Points.TryGetValue("guard", out var p) ? p : Vector2f.Zero);
 
-    public bool TryGetPoint(string name, out Vector2f localPoint)
-    {
-        if (Points.TryGetValue(name, out localPoint)) return true;
-        if (string.Equals(name, "tip", StringComparison.OrdinalIgnoreCase))
-        {
-            localPoint = EffectiveTip;
-            return true;
-        }
-        if (string.Equals(name, "guard", StringComparison.OrdinalIgnoreCase))
-        {
-            localPoint = EffectiveGuard;
-            return true;
-        }
-        if (string.Equals(name, "launch", StringComparison.OrdinalIgnoreCase) && LaunchPoint is { } launch)
-        {
-            localPoint = launch;
-            return true;
-        }
-        localPoint = default;
-        return false;
-    }
-
     /// <summary>Transforms a local point on this part into character-model 3D space (including mount 3D rotation).</summary>
     public static Vector3f ModelPoint3D(Vector2f localPoint, CharacterPose pose, MountId mount, Similarity2D? localTransform = null)
     {
@@ -172,10 +142,11 @@ public sealed record CharacterPart(string Name, RenderGraphic Visual) : IValidat
         string? stateSlot = null)
     {
         Ensure.NonNegative((int)mount);
-        return new(name ?? Name, PosedGraphic.Mount(mount, Visual, stateSlot: stateSlot), mount, layerOffset)
+        return new(name ?? Name, Visual, mount, layerOffset)
         {
             LocalTransform = localTransform ?? Similarity2D.Identity,
-            Colliders = Colliders
+            Colliders = Colliders,
+            StateSlot = stateSlot
         };
     }
 

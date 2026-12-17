@@ -1,4 +1,3 @@
-using App2d.Core.Geometry.Meshes;
 using App2d.Core.Geometry.Meshes.Tessellation;
 using App2d.Core.Geometry.Primitives;
 using App2d.Core.Geometry.Shapes;
@@ -53,7 +52,7 @@ public sealed class ShapeRenderingTests
         using var renderer = new Renderer2D(new Camera2D(), graphics.Device);
         renderer.BeginFrame(128, 128);
         renderer.Clear(Color4b.Transparent);
-        renderer.DrawShape(shape, fillColor: Color4b.Lime, outlineColor: Color4b.White);
+        renderer.Draw(shape, RenderMaterial2D.FromColors(Color4b.Lime, Color4b.White));
         renderer.EndFrame();
 
         var pixels = graphics.ReadPixels();
@@ -91,8 +90,9 @@ public sealed class ShapeRenderingTests
         using var renderer = new Renderer2D(new Camera2D(), graphics.Device);
         renderer.BeginFrame(128, 128);
         renderer.Clear(Color4b.Transparent);
-        renderer.DrawShape(Rectangle2D.Create(new(-10, -10), new(10, 10)),
-            Matrix3x2.CreateTranslation(20, 0), outlineColor: Color4b.White, screenStrokeWidth: 4);
+        renderer.Draw(Rectangle2D.Create(new(-10, -10), new(10, 10)),
+            RenderMaterial2D.FromColors(outline: Color4b.White, outlineWidth: 4),
+            Matrix3x2.CreateTranslation(20, 0));
         renderer.EndFrame();
 
         var pixels = graphics.ReadPixels();
@@ -102,31 +102,13 @@ public sealed class ShapeRenderingTests
     }
 
     [Fact]
-    public void MeshOutlineSkipsTheSharedDiagonal()
-    {
-        var mesh = TriangleMesh2D.Create(
-            [new(-20, -20), new(20, -20), new(20, 20), new(-20, 20)],
-            [0, 1, 2, 0, 2, 3]);
-        using var graphics = new GraphicsTestContext();
-        using var renderer = new Renderer2D(new Camera2D(), graphics.Device);
-        renderer.BeginFrame(128, 128);
-        renderer.Clear(Color4b.Transparent);
-        renderer.DrawTriangleMesh(mesh, fillColor: Color4b.Lime, outlineColor: Color4b.White);
-        renderer.EndFrame();
-
-        var pixels = graphics.ReadPixels();
-        Assert.Equal(Color4b.Lime, pixels[64 * 128 + 64]);
-        Assert.Equal(Color4b.White, pixels[64 * 128 + 84]);
-    }
-
-    [Fact]
     public void DirectHalfSpaceUsesTheVisibleViewForFillAndBoundary()
     {
         using var graphics = new GraphicsTestContext();
         using var renderer = new Renderer2D(new Camera2D(), graphics.Device);
         renderer.BeginFrame(128, 128);
         renderer.Clear(Color4b.Transparent);
-        renderer.DrawShape(HalfSpace2D.Create(Vector2f.UnitY, 0), Color4b.Blue, Color4b.White);
+        renderer.Draw(HalfSpace2D.Create(Vector2f.UnitY, 0), RenderMaterial2D.FromColors(Color4b.Blue, Color4b.White));
         renderer.EndFrame();
 
         var pixels = graphics.ReadPixels();
@@ -144,7 +126,7 @@ public sealed class ShapeRenderingTests
         using var renderer = new Renderer2D(new Camera2D(), graphics.Device);
         renderer.BeginFrame(128, 128);
         renderer.Clear(Color4b.Transparent);
-        renderer.DrawShape(HalfSpace2D.Create(Vector2f.UnitX, offset), Color4b.Blue, Color4b.White);
+        renderer.Draw(HalfSpace2D.Create(Vector2f.UnitX, offset), RenderMaterial2D.FromColors(Color4b.Blue, Color4b.White));
         renderer.EndFrame();
 
         var pixels = graphics.ReadPixels();
@@ -171,34 +153,16 @@ public sealed class ShapeRenderingTests
         Assert.Equal(squareCorner ? Color4b.Red : Color4b.Transparent, pixels[40 * 128 + 40]);
     }
 
-    [Fact]
-    public void InfiniteLinesAndRaysStopAtTheirCorrectBounds()
-    {
-        using var graphics = new GraphicsTestContext();
-        using var renderer = new Renderer2D(new Camera2D(), graphics.Device);
-        renderer.BeginFrame(128, 128);
-        renderer.Clear(Color4b.Transparent);
-        renderer.DrawWorldLine(Line2D.Create(Vector2f.Zero, Vector2f.UnitX), Color4b.Red, 2);
-        renderer.DrawWorldRay(Ray2D.Create(new(0, -20), Vector2f.UnitX), Color4b.Blue, 2);
-        renderer.EndFrame();
-
-        var pixels = graphics.ReadPixels();
-        Assert.Equal(Color4b.Red, pixels[64 * 128 + 10]);
-        Assert.Equal(Color4b.Red, pixels[64 * 128 + 110]);
-        Assert.Equal(Color4b.Transparent, pixels[84 * 128 + 40]);
-        Assert.Equal(Color4b.Blue, pixels[84 * 128 + 90]);
-    }
-
     [Theory]
     [InlineData(1f, false)]
     [InlineData(2f, true)]
-    public void ThickSegmentWidthIsInWorldUnits(float zoom, bool coversThreePixelsOut)
+    public void WorldUnitSegmentWidthScalesWithZoom(float zoom, bool coversThreePixelsOut)
     {
         using var graphics = new GraphicsTestContext();
         using var renderer = new Renderer2D(new Camera2D { Zoom = zoom }, graphics.Device);
         renderer.BeginFrame(128, 128);
         renderer.Clear(Color4b.Transparent);
-        renderer.DrawWorldThickSegment(new(-20, 0), new(20, 0), 4, Color4b.Red);
+        renderer.DrawWorldSegment(new(-20, 0), new(20, 0), Color4b.Red, 4, units: StrokeUnits2D.World);
         renderer.EndFrame();
 
         var pixels = graphics.ReadPixels();
@@ -208,29 +172,13 @@ public sealed class ShapeRenderingTests
     }
 
     [Fact]
-    public void TaperedThickSegmentWidensTowardsItsEnd()
-    {
-        using var graphics = new GraphicsTestContext();
-        using var renderer = new Renderer2D(new Camera2D(), graphics.Device);
-        renderer.BeginFrame(128, 128);
-        renderer.Clear(Color4b.Transparent);
-        renderer.DrawWorldThickSegment(new(-40, 0), new(40, 0), 2, 10, Color4b.Red);
-        renderer.EndFrame();
-
-        var pixels = graphics.ReadPixels();
-        Assert.Equal(Color4b.Red, pixels[64 * 128 + 34]);
-        Assert.Equal(Color4b.Transparent, pixels[60 * 128 + 34]);
-        Assert.Equal(Color4b.Red, pixels[60 * 128 + 94]);
-    }
-
-    [Fact]
     public void ThinWorldStrokesKeepAtLeastOnePixel()
     {
         using var graphics = new GraphicsTestContext();
         using var renderer = new Renderer2D(new Camera2D(), graphics.Device);
         renderer.BeginFrame(128, 128);
         renderer.Clear(Color4b.Transparent);
-        renderer.DrawWorldThickSegment(new(-20, 0.3f), new(20, 0.3f), 0.1f, Color4b.Red);
+        renderer.DrawWorldSegment(new(-20, 0.3f), new(20, 0.3f), Color4b.Red, 0.1f, units: StrokeUnits2D.World);
         renderer.EndFrame();
 
         var pixels = graphics.ReadPixels();
@@ -240,13 +188,13 @@ public sealed class ShapeRenderingTests
     [Theory]
     [InlineData(1f, false)]
     [InlineData(2f, true)]
-    public void ThickPolylineWidthIsInWorldUnits(float zoom, bool coversThreePixelsOut)
+    public void WorldUnitPolylineWidthScalesWithZoom(float zoom, bool coversThreePixelsOut)
     {
         using var graphics = new GraphicsTestContext();
         using var renderer = new Renderer2D(new Camera2D { Zoom = zoom }, graphics.Device);
         renderer.BeginFrame(128, 128);
         renderer.Clear(Color4b.Transparent);
-        renderer.DrawWorldThickPolyline([new(-20, 0), new(0, 0), new(0, 20)], 4, Color4b.Red);
+        renderer.DrawWorldPolyline([new(-20, 0), new(0, 0), new(0, 20)], Color4b.Red, 4, units: StrokeUnits2D.World);
         renderer.EndFrame();
 
         var pixels = graphics.ReadPixels();
@@ -261,13 +209,13 @@ public sealed class ShapeRenderingTests
     [Theory]
     [InlineData(1f, false)]
     [InlineData(2f, true)]
-    public void ThickCircleStrokeIsInWorldUnits(float zoom, bool coversThreePixelsIn)
+    public void WorldUnitCircleStrokeScalesWithZoom(float zoom, bool coversThreePixelsIn)
     {
         using var graphics = new GraphicsTestContext();
         using var renderer = new Renderer2D(new Camera2D { Zoom = zoom }, graphics.Device);
         renderer.BeginFrame(128, 128);
         renderer.Clear(Color4b.Transparent);
-        renderer.DrawWorldThickCircle(Vector2f.Zero, 20, Color4b.Red, 4);
+        renderer.DrawWorldCircle(Vector2f.Zero, 20, Color4b.Red, 4, StrokeUnits2D.World);
         renderer.EndFrame();
 
         var pixels = graphics.ReadPixels();
@@ -325,16 +273,37 @@ public sealed class ShapeRenderingTests
         Assert.Equal(Color4b.Lime, pixels[(edge - 6) * 128 + 64]);
     }
 
+    [Theory]
+    [InlineData(StrokeUnits2D.Pixels, false)]
+    [InlineData(StrokeUnits2D.World, true)]
+    public void MaterialOutlineUnitsControlWhetherStrokeScalesWithZoom(StrokeUnits2D units, bool coversThreePixelsIn)
+    {
+        using var graphics = new GraphicsTestContext();
+        using var renderer = new Renderer2D(new Camera2D { Zoom = 2f }, graphics.Device);
+        renderer.BeginFrame(128, 128);
+        renderer.Clear(Color4b.Transparent);
+        renderer.Draw(Rectangle2D.Create(new(-20, -20), new(20, 20)),
+            RenderMaterial2D.FromColors(Color4b.Lime, Color4b.Red, 4f, units));
+        renderer.EndFrame();
+
+        var pixels = graphics.ReadPixels();
+        const int edge = 64 + 40;
+        Assert.Equal(Color4b.Red, pixels[64 * 128 + edge - 1]);
+        Assert.Equal(coversThreePixelsIn ? Color4b.Red : Color4b.Lime, pixels[64 * 128 + edge - 3]);
+        Assert.Equal(Color4b.Lime, pixels[64 * 128 + edge - 6]);
+    }
+
     [Fact]
     public void WorldStrokesRejectEmptyWidthsAndStyles()
     {
         using var graphics = new GraphicsTestContext();
         using var renderer = new Renderer2D(new Camera2D(), graphics.Device);
         renderer.BeginFrame(128, 128);
-        Assert.Throws<ArgumentOutOfRangeException>(() => renderer.DrawWorldThickSegment(Vector2f.Zero, Vector2f.UnitX, 0, Color4b.Red));
-        Assert.Throws<ArgumentOutOfRangeException>(() => renderer.DrawWorldThickPolyline([Vector2f.Zero, Vector2f.UnitX], -1, Color4b.Red));
-        Assert.Throws<ArgumentOutOfRangeException>(() => renderer.DrawWorldThickCircle(Vector2f.Zero, 5, Color4b.Red, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => renderer.DrawWorldSegment(Vector2f.Zero, Vector2f.UnitX, Color4b.Red, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => renderer.DrawWorldPolyline([Vector2f.Zero, Vector2f.UnitX], Color4b.Red, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => renderer.DrawWorldCircle(Vector2f.Zero, 5, Color4b.Red, 0));
         Assert.Throws<ArgumentException>(() => renderer.DrawWorldConvexPolygon([Vector2f.Zero, Vector2f.UnitX, Vector2f.UnitY], null));
+        Assert.Throws<ArgumentException>(() => RenderMaterial2D.FromColors());
         renderer.EndFrame();
     }
 }

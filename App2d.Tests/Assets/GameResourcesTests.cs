@@ -126,10 +126,8 @@ public sealed class GameResourcesTests : IDisposable
         Assert.Equal(PersonSkeleton.RightGrip, right.Mount);
         Assert.Equal(PersonSkeleton.LeftGrip, left.Mount);
 
-        var rightMounted = Assert.IsType<PosedGraphic.MountedGraphic>(right.Visual);
-        var leftMounted = Assert.IsType<PosedGraphic.MountedGraphic>(left.Visual);
-        Assert.Same(part.Visual, rightMounted.Graphic);
-        Assert.Same(part.Visual, leftMounted.Graphic);
+        Assert.Same(part.Visual, right.Visual);
+        Assert.Same(part.Visual, left.Visual);
 
         var group = Assert.IsType<RenderGraphic.GroupGraphic>(part.Visual);
         foreach (var shape in group.Items.OfType<RenderGraphic.ShapeGraphic>())
@@ -199,9 +197,7 @@ public sealed class GameResourcesTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => centaur.MountIndex("body-art"));
 
         // Plate armor and weapon catalog share their underlying CharacterPart definitions.
-        var leftBoot = Assert.IsType<PosedGraphic.MountedGraphic>(PersonPlateArmor.Boot(PersonSkeleton.LeftFootArt).Visual);
-        var rightBoot = Assert.IsType<PosedGraphic.MountedGraphic>(PersonPlateArmor.Boot(PersonSkeleton.RightFootArt).Visual);
-        Assert.Same(leftBoot.Graphic, rightBoot.Graphic);
+        Assert.Same(PersonPlateArmor.Boot(PersonSkeleton.LeftFootArt).Visual, PersonPlateArmor.Boot(PersonSkeleton.RightFootArt).Visual);
         Assert.Equal("weapons/hammer", WeaponCatalog.Get(WeaponId.Hammer).PartKey);
         Assert.Equal(PersonWardrobe.HammerTip, WeaponCatalog.Get(WeaponId.Hammer).Tip);
 
@@ -320,8 +316,7 @@ public sealed class GameResourcesTests : IDisposable
         var enemy = local.Get<EnemyType>("spear-guard");
         var weapon = Assert.Single(enemy.Character.Worn, item => item.Name == "spear");
         var spear = local.Get<CharacterPart>("weapons/spear");
-        var mounted = Assert.IsType<PosedGraphic.MountedGraphic>(weapon.Pieces[0].Visual);
-        Assert.Same(spear.Visual, mounted.Graphic);
+        Assert.Same(spear.Visual, weapon.Pieces[0].Visual);
     }
 
     [Fact]

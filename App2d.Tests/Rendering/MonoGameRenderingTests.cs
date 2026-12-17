@@ -24,7 +24,7 @@ public sealed class MonoGameRenderingTests
         renderer.Clear(Color4b.Transparent);
         if (overlay)
         {
-            renderer.DrawShapeOverlay(item, Color4b.Lime, Color4b.White);
+            renderer.Draw(item, RenderMaterial2D.FromColors(Color4b.Lime, Color4b.White));
         }
         else
         {
@@ -57,7 +57,7 @@ public sealed class MonoGameRenderingTests
         renderer.Clear(Color4b.Transparent);
         if (overlay)
         {
-            renderer.DrawShapeOverlay(item, Color4b.Blue, Color4b.White);
+            renderer.Draw(item, RenderMaterial2D.FromColors(Color4b.Blue, Color4b.White));
         }
         else
         {
@@ -134,7 +134,7 @@ public sealed class MonoGameRenderingTests
         using var renderer = new Renderer2D(new Camera2D(), graphics.Device);
         renderer.BeginFrame(128, 128);
         renderer.Clear(Color4b.Blue);
-        renderer.DrawScreenTexture(texture, new(0, 0, 128, 128));
+        renderer.Draw(new WorldObject2D(Rectangle2D.FromSize(128, 128), new SpriteShader2D(texture, TextureFilter.Point)));
         renderer.EndFrame();
         var color = graphics.ReadPixels()[16 * 128 + 16];
         Assert.InRange(color.R, (byte)127, (byte)129);
@@ -205,7 +205,7 @@ public sealed class MonoGameRenderingTests
         var camera = new Camera2D();
         using var renderer = new Renderer2D(camera, graphics.Device);
         renderer.BeginFrame(128, 128);
-        renderer.DrawScreenTexture(texture, new(0, 0, 64, 64));
+        renderer.Draw(new WorldObject2D(Rectangle2D.FromSize(64, 64), new SpriteShader2D(texture, TextureFilter.Point)));
         renderer.EndFrame();
         texture.Dispose();
         renderer.BeginFrame(64, 96);
