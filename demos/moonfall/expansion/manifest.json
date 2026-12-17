@@ -1,0 +1,421 @@
+{
+  "version": 1,
+  "spells": [
+    {
+      "id": "fossil",
+      "name": "Fossil Tide",
+      "cast": 0.62,
+      "impact": 1.68,
+      "release": 3.33,
+      "duration": 4.33,
+      "columns": 6,
+      "cell": 246,
+      "frames": 72,
+      "fps": 16.628176,
+      "anchor": [
+        0.454,
+        0.65
+      ],
+      "size": 340,
+      "peak": 34,
+      "at": "ground",
+      "events": [
+        [
+          1.68,
+          "bite"
+        ],
+        [
+          2.78,
+          "landing"
+        ]
+      ],
+      "note": "Mirror around the bite point to send the jaw to the left. Drive the throw and landing from simulation.",
+      "back": "sheets/fossil-back.png",
+      "front": "sheets/fossil-front.png"
+    },
+    {
+      "id": "moon",
+      "name": "Moon Thief",
+      "cast": 0.65,
+      "impact": 1.94,
+      "release": 3.05,
+      "duration": 4.13,
+      "columns": 6,
+      "cell": 224,
+      "frames": 66,
+      "fps": 15.98063,
+      "anchor": [
+        0.566,
+        0.768
+      ],
+      "size": 305,
+      "peak": 33,
+      "at": "ground",
+      "events": [
+        [
+          1.94,
+          "strike"
+        ],
+        [
+          2.59,
+          "bounce"
+        ]
+      ],
+      "note": "This moon dives from a local sky mark above the target. Hide any duplicate moon at that mark.",
+      "back": "sheets/moon-back.png",
+      "front": "sheets/moon-front.png"
+    },
+    {
+      "id": "toll",
+      "name": "Bellfall",
+      "cast": 0.52,
+      "impact": 0.99,
+      "release": 2.5,
+      "duration": 3.44,
+      "columns": 6,
+      "cell": 232,
+      "frames": 60,
+      "fps": 17.44186,
+      "anchor": [
+        0.5,
+        0.831
+      ],
+      "size": 210,
+      "peak": 22,
+      "at": "ground",
+      "events": [
+        [
+          0.99,
+          "toll"
+        ],
+        [
+          1.594,
+          "toll"
+        ],
+        [
+          2.198,
+          "launch"
+        ]
+      ],
+      "note": "Hold the strike location after the first toll. Apply knockback on the last one.",
+      "back": "sheets/toll-back.png",
+      "front": "sheets/toll-front.png"
+    },
+    {
+      "id": "briar",
+      "name": "Rose Tithe",
+      "cast": 0.45,
+      "impact": 0.91,
+      "release": 2.65,
+      "duration": 3.56,
+      "columns": 6,
+      "cell": 208,
+      "frames": 60,
+      "fps": 16.853933,
+      "anchor": [
+        0.5,
+        0.702
+      ],
+      "size": 205,
+      "peak": 36,
+      "at": "victim",
+      "events": [
+        [
+          0.91,
+          "root"
+        ],
+        [
+          1.33,
+          "drain"
+        ],
+        [
+          1.765,
+          "drain"
+        ],
+        [
+          2.2,
+          "drain"
+        ],
+        [
+          2.65,
+          "unroot"
+        ]
+      ],
+      "note": "Anchor the vine cage to the rooted victim. Add return motes to the caster on confirmed drains.",
+      "back": "sheets/briar-back.png",
+      "front": "sheets/briar-front.png"
+    },
+    {
+      "id": "rook",
+      "name": "Crowstep",
+      "cast": 0.48,
+      "impact": 1.08,
+      "release": 2.1,
+      "duration": 3.1,
+      "columns": 6,
+      "cell": 218,
+      "frames": 54,
+      "fps": 17.419355,
+      "anchor": [
+        0.5,
+        0.73
+      ],
+      "size": 230,
+      "peak": 29,
+      "at": "victim",
+      "events": [
+        [
+          0.48,
+          "vanish"
+        ],
+        [
+          1.08,
+          "cross"
+        ],
+        [
+          2.1,
+          "slash"
+        ]
+      ],
+      "note": "Local flock, swirl and slash. Add a separate trail from the departure point. Mirror for a leftward crossing.",
+      "back": "sheets/rook-back.png",
+      "front": "sheets/rook-front.png"
+    },
+    {
+      "id": "undertow",
+      "name": "Abyssal Haul",
+      "cast": 0.48,
+      "impact": 1.06,
+      "release": 2.64,
+      "duration": 3.55,
+      "columns": 6,
+      "cell": 214,
+      "frames": 60,
+      "fps": 16.901408,
+      "anchor": [
+        0.5,
+        0.727
+      ],
+      "size": 190,
+      "peak": 26,
+      "at": "victim",
+      "events": [
+        [
+          1.06,
+          "grab"
+        ],
+        [
+          2.64,
+          "release"
+        ]
+      ],
+      "note": "Follow the dragged victim with both layers. Draw the tether between the grip and the pool separately.",
+      "back": "sheets/undertow-back.png",
+      "front": "sheets/undertow-front.png"
+    },
+    {
+      "id": "echo",
+      "name": "Prism Choir",
+      "cast": 0.74,
+      "impact": 1.55,
+      "release": 2.23,
+      "duration": 3.1,
+      "columns": 6,
+      "cell": 222,
+      "frames": 54,
+      "fps": 17.419355,
+      "anchor": [
+        0.701,
+        0.73
+      ],
+      "size": 245,
+      "peak": 27,
+      "at": "victim",
+      "events": [
+        [
+          1.55,
+          "beam"
+        ],
+        [
+          1.69,
+          "beam"
+        ],
+        [
+          1.83,
+          "beam"
+        ]
+      ],
+      "note": "Three short converging rays. Mirror for casts from the right. For longer shots, extend the rays back to live caster positions.",
+      "back": "sheets/echo-back.png",
+      "front": "sheets/echo-front.png"
+    },
+    {
+      "id": "frost",
+      "name": "Winterglass",
+      "cast": 0.4,
+      "impact": 0.87,
+      "release": 1.99,
+      "duration": 2.95,
+      "columns": 6,
+      "cell": 218,
+      "frames": 54,
+      "fps": 18.305085,
+      "anchor": [
+        0.5,
+        0.684
+      ],
+      "size": 231,
+      "peak": 30,
+      "at": "ground",
+      "events": [
+        [
+          0.87,
+          "freeze"
+        ],
+        [
+          1.99,
+          "shatter"
+        ]
+      ],
+      "note": "On early shatter, advance directly to the release cue.",
+      "back": "sheets/frost-back.png",
+      "front": "sheets/frost-front.png"
+    },
+    {
+      "id": "ward",
+      "name": "Gilt Reversal",
+      "cast": 0.43,
+      "impact": 0.71,
+      "release": 2.1,
+      "duration": 2.94,
+      "columns": 6,
+      "cell": 196,
+      "frames": 54,
+      "fps": 18.367347,
+      "anchor": [
+        0.5,
+        0.72
+      ],
+      "size": 179,
+      "peak": 22,
+      "at": "caster",
+      "events": [
+        [
+          0.43,
+          "guard starts"
+        ],
+        [
+          2.6,
+          "guard ends"
+        ]
+      ],
+      "note": "The visual crest is independent of the block window. Reflect confirmed projectiles in simulation.",
+      "back": "sheets/ward-back.png",
+      "front": "sheets/ward-front.png"
+    },
+    {
+      "id": "clock",
+      "name": "Stolen Seconds",
+      "cast": 0.46,
+      "impact": 1.34,
+      "release": 2.46,
+      "duration": 3.3,
+      "columns": 6,
+      "cell": 192,
+      "frames": 54,
+      "fps": 16.363636,
+      "anchor": [
+        0.5,
+        0.78
+      ],
+      "size": 205,
+      "peak": 26,
+      "at": "ground",
+      "events": [
+        [
+          1.34,
+          "rewind starts"
+        ],
+        [
+          2.46,
+          "rewind ends"
+        ]
+      ],
+      "note": "Keep the dial at the point where rewind began. Draw the moving victim and history trail independently.",
+      "back": "sheets/clock-back.png",
+      "front": "sheets/clock-front.png"
+    },
+    {
+      "id": "nightsight",
+      "name": "Lantern Pact",
+      "cast": 0.34,
+      "impact": 0.58,
+      "release": 2.61,
+      "duration": 3.43,
+      "columns": 6,
+      "cell": 192,
+      "frames": 60,
+      "fps": 17.492711,
+      "anchor": [
+        0.5,
+        0.747
+      ],
+      "size": 180,
+      "peak": 17,
+      "at": "caster",
+      "events": [
+        [
+          0.85,
+          "fire"
+        ],
+        [
+          1.33,
+          "fire"
+        ],
+        [
+          1.81,
+          "fire"
+        ]
+      ],
+      "note": "The lights orbit the caster. Spawn the three guided bolts separately so they can retarget.",
+      "back": "sheets/nightsight-back.png",
+      "front": "sheets/nightsight-front.png"
+    },
+    {
+      "id": "eclipse",
+      "name": "Hollow Star",
+      "cast": 0.57,
+      "impact": 1.14,
+      "release": 2.4,
+      "duration": 3.52,
+      "columns": 6,
+      "cell": 216,
+      "frames": 60,
+      "fps": 17.045455,
+      "anchor": [
+        0.5,
+        0.706
+      ],
+      "size": 225,
+      "peak": 31,
+      "at": "ground",
+      "events": [
+        [
+          0.89,
+          "pull starts"
+        ],
+        [
+          2.4,
+          "collapse"
+        ],
+        [
+          2.46,
+          "launch"
+        ]
+      ],
+      "note": "Hold the center fixed while drawing affected actors between the core and the disc.",
+      "back": "sheets/eclipse-back.png",
+      "front": "sheets/eclipse-front.png"
+    }
+  ]
+}
