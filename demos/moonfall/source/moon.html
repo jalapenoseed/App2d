@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Moonfall · App2d Spellworks</title>
+<style>
+/*FONTS*/
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+:root{color-scheme:dark;--gold:#ecd096;--aqua:#89eada;--ink:#080e1c}
+body{margin:0;background:radial-gradient(ellipse at 50% 26%,#21314b,#090f1f 64%,#040912);color:#f3f1e5;font-family:DM,system-ui,sans-serif;display:grid;min-height:100svh;place-items:center;overscroll-behavior:none;overflow:hidden}
+main{position:relative;width:min(100vw,174svh,1800px);container-type:inline-size;background:#080f1f;box-shadow:0 20px 120px #03061188;touch-action:none;isolation:isolate}
+button,input{font:inherit;color:inherit}
+button{display:inline-flex;justify-content:center;align-items:center;cursor:pointer;border:0;background:transparent;padding:0;touch-action:manipulation}
+button:focus-visible{outline:2px solid white;outline-offset:2px}
+button:hover{color:var(--gold)}
+[hidden]{display:none!important}
+#stage{position:relative}canvas{width:100%;aspect-ratio:1280/560;display:block;cursor:crosshair}
+#stage:before{content:'';position:absolute;inset:0;background:linear-gradient(#050b1ce6,transparent 25%,transparent 94%,#081121a0);pointer-events:none}
+#status{position:absolute;top:1.75cqw;left:2.3cqw;display:flex;gap:1cqw;align-items:center;pointer-events:none}
+#portrait{position:relative;width:5.3cqw;aspect-ratio:1;border-radius:100%;border:1px solid #eccc92;box-shadow:0 0 0 3px #0a0f20,0 0 0 4px #967f5d,0 1cqw 2cqw #0008;background:radial-gradient(#324769,#0a162c);overflow:hidden}
+#portrait img{width:100%;display:block}
+#life{width:16cqw}
+.row{display:flex;align-items:center;justify-content:space-between;font-weight:bold;font-size:1.15cqw;text-shadow:0 1px 2px #0009}
+#name{color:#ffeabd;font:700 1.63cqw Display,Georgia,serif}
+#health{font-variant-numeric:tabular-nums;font-size:1.1cqw}
+.track{height:.84cqw;transform:skewX(-15deg);background:#090f1d;box-shadow:0 0 0 1px #142139,0 0 0 2px #a48b67aa;margin:.48cqw .15cqw .57cqw;position:relative;overflow:hidden}
+#hp,#dashbar{height:100%;display:block;transform-origin:left center;transition:transform .16s}
+#hp{background:linear-gradient(0deg,#b54250,#ff7e77 84%,#ffbeb0)}
+.track:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),#120d2460 calc(10% - 1px) 10%)}
+.track.dash{height:.33cqw;width:65%;box-shadow:none;margin-bottom:0}
+.track.dash:after{content:none}#dashbar{background:#83e7e1}
+#round{position:absolute;left:50%;top:2.1cqw;transform:translateX(-50%);text-align:center;text-shadow:0 2px 4px #0008;pointer-events:none;font-weight:bold;letter-spacing:.24em;font-size:1cqw;text-transform:uppercase;color:#ffdb98}
+#round div{font:700 2cqw Display,Georgia,serif;text-transform:none;letter-spacing:.02em;color:#fff2d6;margin-top:.22cqw}
+#command{position:absolute;top:1.96cqw;right:2.03cqw;display:flex;align-items:center;gap:.66cqw}
+#command button,.pad button{width:3.48cqw;height:3.48cqw;border-radius:50%;border:1px solid #ab986c80;background:linear-gradient(#18243ae8,#080f1cdb);box-shadow:0 3px 7px #0003;color:#f8e4be}
+#command button:hover,.pad button:active{background:#233858;border-color:#f2cf86}
+#command #practice{width:auto;gap:.45cqw;border-radius:.5cqw;padding:0 1cqw;font-size:1.09cqw;color:#ffdfa2;font-weight:700}
+#practice[aria-pressed=true]{box-shadow:0 0 0 2px #78ecda;background:#1a3a46}
+#command svg,.pad svg,dialog svg{width:1.72cqw;aspect-ratio:1;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;fill:none}
+#command #practice svg{width:1.39cqw}
+#opening,#waveNotice{position:absolute;left:50%;top:53%;text-align:center;transform:translate(-50%,-50%);pointer-events:none;white-space:nowrap;text-shadow:0 4px 18px #000,0 2px 4px #091220}
+#opening:before{content:'';position:absolute;inset:-5cqw -7cqw;z-index:-1;background:radial-gradient(ellipse,#101c35b3,transparent 72%)}
+.kicker{display:flex;align-items:center;justify-content:center;gap:1cqw;font-size:.89cqw;letter-spacing:.3em;font-weight:bold;text-transform:uppercase;color:#ffdda5}
+.kicker:before,.kicker:after{content:'';display:block;flex:1;height:1px;background:linear-gradient(to right,transparent,#d7ae71);max-width:5cqw}
+.kicker:after{transform:scaleX(-1)}
+h1{margin:.32cqw 0 .5cqw;font:700 6.32cqw/.98 Display,Georgia,serif;letter-spacing:-.035em;color:#fff1ce}
+#opening p,#waveNotice p{margin:.69cqw 0;font-size:1.28cqw;color:#f7fafb}
+#opening p:before,#opening p:after{content:'✧';color:#f4c582;margin:0 .8cqw}
+#waveNotice strong{font:700 4cqw Display,Georgia}
+#streak{position:absolute;left:3cqw;top:8.5cqw;font:700 2.35cqw Display,Georgia;color:#ffda87;text-shadow:0 2px 4px #080c1e}
+#toast{position:absolute;top:19%;left:50%;transform:translateX(-50%);font-size:1.23cqw;color:#ffedce;text-shadow:0 2px 4px #000;background:#030b1dcc;padding:.52cqw 1.24cqw;border-radius:1cqw;pointer-events:none}
+#bar{position:relative;background:linear-gradient(180deg,#101c30,#080f1c);border-top:1px solid #917751;border-bottom:1px solid #32405b;padding:.99cqw 1.43cqw .64cqw}
+#spells{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:.42cqw}
+.spell{position:relative;display:flex;flex-direction:column;justify-content:start;gap:.46cqw;color:#e3e7ef;line-height:1.08;text-shadow:0 1px 2px #000}
+.art{position:relative;display:block;width:4.83cqw;aspect-ratio:1;border-radius:19%;border:1px solid color-mix(in srgb,var(--a) 55%,#53546a);box-shadow:0 0 0 2px #080d18,0 0 0 3px #73685180,0 .25cqw .62cqw #0009;transition:transform .13s}
+.art img{border-radius:inherit;display:block;width:100%;height:100%;object-fit:cover;background:#0c1727}
+.key{position:absolute;right:-.45cqw;bottom:-.23cqw;border:1px solid #887b60;display:grid;place-items:center;color:#fff4dc;border-radius:.29cqw;min-width:1.51cqw;height:1.58cqw;font:700 1.04cqw DM,system-ui;background:#101623}
+.cd{position:absolute;inset:0;background:conic-gradient(#040817db var(--rem,0%),#04081770 0);font-size:1.57cqw;font-weight:bold;display:grid;place-items:center;border-radius:inherit;color:#fff}
+.cd:empty{display:none}
+.spell.selected .art,.spell:focus-visible .art{border-color:#fff3b3;box-shadow:0 0 0 2px var(--a),0 0 1.2cqw color-mix(in srgb,var(--a) 54%,transparent)}
+@media(hover:hover){.spell:hover .art{transform:translateY(-.28cqw);box-shadow:0 0 0 1px var(--a),0 .12cqw 1.12cqw color-mix(in srgb,var(--a) 46%,transparent)}.spell:hover .label{color:var(--a)}}
+.spell:active .art{transform:scale(.92)}
+.label{font-size:1.01cqw;display:flex;min-height:2.14cqw;align-items:center;justify-content:center;max-width:100%}
+#legend{display:flex;align-items:center;justify-content:center;gap:2.2cqw;font-size:1.04cqw;color:#b2bfce;margin-top:.66cqw;padding-top:.62cqw;border-top:1px solid #273148}
+#legend span{display:flex;align-items:center;gap:.37cqw}
+kbd{font:700 .97cqw DM,system-ui;padding:.11cqw .42cqw;border:1px solid #506076;border-radius:.26cqw;color:#f3e2c5;box-shadow:0 1px #3b475c}
+#tip{position:absolute;bottom:calc(100% + .83cqw);transform:translateX(-50%);z-index:5;width:22cqw;background:linear-gradient(#152138fa,#0a1123fa);box-shadow:0 5px 17px #0009;border:1px solid #8b7651;color:#d5e0ee;border-radius:.48cqw;padding:.97cqw 1.05cqw;font-size:1.13cqw;pointer-events:none}
+#tip strong{font:700 1.64cqw Display,Georgia;color:#ffe7ac}
+#tip p{margin:.42cqw 0 0;line-height:1.42}
+#tip i{float:right;font:500 1.06cqw DM;color:#8de3df}
+#mobile{position:relative}
+.pad{display:none}
+#modal{position:absolute;inset:0;background:#030918ae;backdrop-filter:blur(5px);display:grid;place-items:center;z-index:9}
+#panel{width:min(41cqw,560px);padding:2.2cqw 2.55cqw;max-height:96%;overflow-y:auto;touch-action:pan-y;box-shadow:0 1cqw 3cqw #030810aa;background:linear-gradient(145deg,#1a2b42,#0b1426);border:1px solid #ab8e5d;border-radius:1.2cqw;text-align:center}
+#panel h2{font:700 3.8cqw Display,Georgia;color:#fff0cf;margin:.22cqw 0}
+#detail{font-size:1.24cqw;line-height:1.58;color:#d7dce6}
+#detail p{margin:.66cqw 0 1.2cqw}#detail b{color:#fff0cf}
+#panel button{min-height:3.56cqw;padding:.5cqw 1.55cqw;font-weight:bold;font-size:1.27cqw;border-radius:.47cqw}
+#go{color:#1c1921;background:linear-gradient(#ffe4ad,#e4b371);width:100%;box-shadow:inset 0 0 0 1px #fff3c4}
+#panel button:hover{filter:brightness(1.15)}
+#bottom{margin-top:.54cqw;display:flex;align-items:center;justify-content:center;gap:.57cqw}
+#bottom button{color:#f8db9e}
+#loading{position:absolute;inset:0;background:#0b1322;color:#ffe6bc;z-index:10;display:grid;place-items:center;font:700 3cqw Display,Georgia}
+@media(pointer:coarse),(max-width:800px){
+ #legend,.key{display:none}
+ .pad{display:flex;position:absolute;bottom:1cqw;gap:1.15cqw}
+ .pad button{width:7.4cqw;height:7.4cqw;opacity:.87;border:1px solid #ecd59caf}
+ .pad button.held{background:#386264}
+ .pad svg{width:3.4cqw}
+ #move{left:2cqw}#actions{right:2cqw}
+ #command button{width:4.8cqw;height:4.8cqw}#command svg{width:2.6cqw}
+ #command #practice{font-size:1.4cqw}
+ .label{font-size:1.22cqw}.art{width:5.4cqw}.cd{font-size:2cqw}
+ #tip{display:none}
+}
+@media(max-aspect-ratio: 1/1) and (max-width:1050px){
+ main{width:min(100vw,65svh)}#legend,.key{display:none}
+ #stage{padding-top:13cqw}#stage:before{top:13cqw}
+ #portrait{display:none}#life{width:27cqw}#name{font-size:3.7cqw}#health{font-size:2.5cqw}
+ .track{height:1.5cqw;margin:1cqw 0}.track.dash{height:.68cqw}
+ #round{font-size:1.97cqw;top:3.2cqw}#round div{font-size:3.72cqw}
+ #command{gap:1cqw;top:3cqw}
+ #command #practice{width:7.42cqw;padding:0;border-radius:50%}
+ #command button{width:7.42cqw;height:7.42cqw}
+ #command #practice span{display:none}
+ #command svg,#command #practice svg{width:3.95cqw}
+ #opening{top:58%}h1{font-size:7.5cqw}#opening p{font-size:2.34cqw}.kicker{font-size:1.85cqw}
+ #toast{font-size:2.9cqw;top:27%;white-space:nowrap}
+ #streak{top:16cqw;font-size:3.8cqw}
+ #mobile{display:flex;background:#0c1729;justify-content:space-between;padding:1.7cqw 3cqw}
+ .pad{display:flex;position:static;gap:3.4cqw}.pad button{width:12.4cqw;height:12.4cqw;opacity:1}.pad svg{width:6cqw}
+ #bar{padding:3cqw 2.3cqw}
+ #spells{grid-template-columns:repeat(5,1fr);row-gap:2.43cqw;column-gap:.7cqw}
+ .art{width:14cqw}.label{min-height:6.8cqw;font-size:2.91cqw;margin-top:.7cqw}
+ .cd{font-size:4.4cqw}#panel{width:90%;border-radius:4cqw;padding:6cqw}
+ #panel h2{font-size:8cqw}#panel .kicker{font-size:2.6cqw}
+ #detail{font-size:3.76cqw}#detail p{margin:3cqw 0}
+ #panel button{min-height:11cqw;font-size:3.75cqw;border-radius:1.5cqw}
+}
+</style></head>
+<body><main>
+<div id="stage">
+<canvas width="1280" height="560" aria-label="Moonfall combat arena"></canvas>
+<div id="status"><div id="portrait"><img alt="" id="mage"></div><div id="life"><div class="row"><span id="name">Spellweaver</span><span id="health">100 / 100</span></div><div class="track"><i id="hp"></i></div><div class="track dash"><i id="dashbar"></i></div></div></div>
+<div id="round"><span id="wave">Wave 1 / 5</span><div id="region">The first watch</div></div>
+<div id="command">
+<button id="practice" aria-label="Switch between practice and trial" title="Switch between practice and the five-wave trial"><svg viewBox="0 0 24 24"><path d="M8 3h8M10 3v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8M11 17l1 .1"/></svg><span>Practice</span></button>
+<button id="sound" title="Toggle sound (M)" aria-label="Sound"></button>
+<button id="full" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg></button>
+<button id="menu" aria-label="Pause and controls" title="Pause and controls (Esc)"><svg viewBox="0 0 24 24" style="stroke-width:3.6"><path d="M8 5V19M16 5V19"/></svg></button>
+</div>
+<div id="streak" hidden></div><div id="toast" hidden></div>
+<div id="opening"><div class="kicker">App2d Spellworks</div><h1>Moonfall</h1><p>Cast any spell to begin</p></div>
+<div id="waveNotice" hidden><strong>Wave cleared</strong><p></p></div>
+</div>
+<div id="mobile"><div class="pad" id="move"><button data-key="left" aria-label="Move left"><svg viewBox="0 0 24 24"><path d="M15 4L7 12L15 20"/></svg></button><button data-key="right" aria-label="Move right"><svg viewBox="0 0 24 24"><path d="M9 4L17 12L9 20"/></svg></button></div>
+<div class="pad" id="actions"><button data-key="dash" aria-label="Dash"><svg viewBox="0 0 24 24"><path d="M4 5L11 12L4 19M13 5L20 12L13 19"/></svg></button><button data-key="jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M4 12L12 4L20 12M12 5V21"/></svg></button></div></div>
+<div id="bar"><div id="spells"></div><div id="legend"><span><kbd>A</kbd><kbd>D</kbd> Move</span><span><kbd>Space</kbd> Jump</span><span><kbd>Shift</kbd> Dash</span><span><kbd>F</kbd> Hold to fire</span><span><kbd>Tab</kbd> Target</span><span><kbd>Esc</kbd> Pause</span></div><div id="tip" hidden></div></div>
+<div id="modal" hidden><div id="panel" role="dialog" aria-modal="true"><div class="kicker">Moonfall</div><h2></h2><div id="detail"></div><button id="go"></button><div id="bottom"><button id="reset">Restart trial</button><button id="swap">Practice</button></div></div></div>
+<div id="loading">Gathering spells…</div>
+</main><script>/*GAME*/</script></body></html>

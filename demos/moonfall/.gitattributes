@@ -1,0 +1,11 @@
+index.html -text -diff linguist-generated=true
+source/arenaIcons.json linguist-generated=true
+source/meta.mjs linguist-generated=true
+source/motion/meta.json linguist-generated=true
+*.gif binary
+*.webp binary
+*.woff binary
+*.png binary
+*.jpg binary
+# Preserve upstream font notice whitespace for repeatable offline builds.
+source/fonts/*-OFL.txt -whitespace
